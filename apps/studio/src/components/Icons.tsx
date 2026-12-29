@@ -19,6 +19,7 @@ export const IconGrid = make(['M2.5 2.5h4v4h-4z', 'M9.5 2.5h4v4h-4z', 'M2.5 9.5h
 export const IconCode = make(['M5.5 4.5 2 8l3.5 3.5', 'M10.5 4.5 14 8l-3.5 3.5']);
 export const IconBlocks = make(['M2.5 2.5h5v5h-5z', 'M2.5 10h11', 'M2.5 13h8', 'M10 3h3.5', 'M10 6h3.5']);
 export const IconPipeline = make(['M4 4a1.5 1.5 0 1 0 0-.01', 'M12 8a1.5 1.5 0 1 0 0-.01', 'M4 12a1.5 1.5 0 1 0 0-.01', 'M5.5 4.5 10.5 7.5', 'M5.5 11.5 10.5 8.5']);
+export const IconChecklist = make(['M2.5 4l1.5 1.5L6.5 3', 'M2.5 9l1.5 1.5L6.5 8', 'M8.5 4.5h5', 'M8.5 9.5h5', 'M2.5 13h11']);
 export const IconHealth = make('M1.5 8.5h3l2-5 3 9 2-4h3');
 export const IconRelease = make(['M8 13.5v-11', 'M4 6.5l4-4 4 4']);
 export const IconSettings = make(['M8 10a2 2 0 1 0 0-4 2 2 0 0 0 0 4z', 'M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4']);

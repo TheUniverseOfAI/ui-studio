@@ -57,7 +57,7 @@ describe('bundler', () => {
       const p = projectWithAll(s);
       const r = await esbuild.bundle(p.files, entryFile(s));
       expect(r.diagnostics.filter((d) => d.severity === 'error')).toEqual([]);
-      const out = await runInDom(r.code, r.css, runtimeTarget(s), 750);
+      const out = await runInDom(r.code, r.css, runtimeTarget(s), 1500);
       expect(out.errors).toEqual([]);
       expect(out.text).toContain('Everything for your store');
       expect(out.text).toContain('Sign in to Acme');
@@ -72,7 +72,7 @@ describe('bundler', () => {
       const p = projectWithAll(target);
       const r = await sucrase.bundle(p.files, entryFile(target));
       expect(r.ok).toBe(true);
-      const out = await runInDom(r.code, r.css, runtimeTarget(target), 750);
+      const out = await runInDom(r.code, r.css, runtimeTarget(target), 1500);
       expect(out.errors).toEqual([]);
       expect(out.text).toContain('Sign in to Acme');
       expect(r.css).toContain('--gc-primary');

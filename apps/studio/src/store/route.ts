@@ -1,4 +1,4 @@
-/** Hash routing with plain #name hashes: #projects, #new, #blocks, #project-<id>, #pipelines, #pipeline-<id>. */
+/** Hash routing with plain #name hashes: #projects, #new, #blocks, #project-<id>, #pipelines, #pipeline-<id>, #coverage. */
 import { useSyncExternalStore } from 'react';
 
 export type Route =
@@ -9,13 +9,15 @@ export type Route =
   | { name: 'pipelines' }
   | { name: 'pipeline'; id: string }
   | { name: 'later'; screen: 'components' | 'health' | 'releases' }
-  | { name: 'settings' };
+  | { name: 'settings' }
+  | { name: 'coverage' };
 
 export function parseHash(hash: string): Route {
   const h = hash.replace(/^#/, '');
   if (h === 'new') return { name: 'new' };
   if (h === 'blocks') return { name: 'blocks' };
   if (h === 'settings') return { name: 'settings' };
+  if (h === 'coverage') return { name: 'coverage' };
   if (h === 'pipelines') return { name: 'pipelines' };
   if (h === 'components' || h === 'health' || h === 'releases') return { name: 'later', screen: h };
   const m = h.match(/^project-([a-z0-9]+)$/);

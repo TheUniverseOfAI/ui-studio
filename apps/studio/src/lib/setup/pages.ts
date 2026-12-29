@@ -59,12 +59,20 @@ export const PAGE_TYPES: PageType[] = [
   { id: 'not-found', title: '404 page', group: 'System', page: 'Missing', route: 'missing', path: '/404', sections: ['ErrorMessage'], description: 'Page not found' },
   { id: 'server-error', title: '500 page', group: 'System', page: 'ServerError', route: 'serverError', path: '/500', sections: ['ErrorMessage'], description: 'Something went wrong on our side' },
   { id: 'maintenance', title: 'Maintenance', group: 'System', page: 'Maintenance', route: 'maintenance', path: '/maintenance', sections: ['ErrorMessage'], description: 'Down for maintenance' },
+  { id: 'bad-request', title: '400 page', group: 'System', page: 'BadRequest', route: 'badRequest', path: '/400', sections: ['ErrorMessage'], description: 'The link or form was not right' },
+  { id: 'signed-out', title: '401 page', group: 'System', page: 'SignedOut', route: 'signedOut', path: '/401', sections: ['ErrorMessage'], description: 'Sign in to see this page' },
+  { id: 'forbidden', title: '403 page', group: 'System', page: 'Forbidden', route: 'forbidden', path: '/403', sections: ['ErrorMessage'], description: 'No access to this page' },
+  { id: 'unavailable', title: '503 page', group: 'System', page: 'Unavailable', route: 'unavailable', path: '/503', sections: ['ErrorMessage', 'RequestStatus'], description: 'The service is busy; try again' },
 ];
 
 /** Props a page type sets on its blocks, where the block defaults do not fit the page. */
 export const PAGE_PROPS: Record<string, Record<string, Record<string, string>>> = {
   'server-error': { ErrorMessage: { code: '500', heading: 'Something went wrong', text: 'It is on our side, not yours. Try again in a minute.', linkLabel: 'Go to the home page' } },
   maintenance: { ErrorMessage: { code: 'Maintenance', heading: 'Back soon', text: 'We are updating the store. It takes about 15 minutes.', linkLabel: 'Check again' } },
+  'bad-request': { ErrorMessage: { code: '400', heading: 'That link did not work', text: 'Part of the address or the form was not right. Go back and try again.', linkLabel: 'Go to the home page' } },
+  'signed-out': { ErrorMessage: { code: '401', heading: 'Sign in to see this', text: 'Your session ended or you have not signed in yet.', linkLabel: 'Go to the home page' } },
+  forbidden: { ErrorMessage: { code: '403', heading: 'You do not have access', text: 'Ask an admin on your team to give you access to this page.', linkLabel: 'Go to the home page' } },
+  unavailable: { ErrorMessage: { code: '503', heading: 'We are busy right now', text: 'Too many people at once. It usually clears in a minute.', linkLabel: 'Go to the home page' }, RequestStatus: { label: 'Try again', failFirst: 'no' } },
   list: { PageHeader: { trail: 'Home, Orders', heading: 'Orders', text: 'Every order, newest first.', buttonLabel: 'New order' } },
   detail: { PageHeader: { trail: 'Home, Orders, 1042', heading: 'Order 1042', text: 'Placed on 2026-12-20.', buttonLabel: 'Refund' } },
   settings: { PageHeader: { trail: 'Home, Settings', heading: 'Settings', text: 'Your account and how we reach you.', buttonLabel: 'Sign out' } },

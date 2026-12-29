@@ -1,11 +1,12 @@
 import { go, type Route } from '../store/route';
 import { useUi } from '../store/ui';
-import { IconBlocks, IconCode, IconGrid, IconHealth, IconMoon, IconPipeline, IconRelease, IconSettings, IconSun, Logo } from './Icons';
+import { IconBlocks, IconChecklist, IconCode, IconGrid, IconHealth, IconMoon, IconPipeline, IconRelease, IconSettings, IconSun, Logo } from './Icons';
 
 const items: { label: string; route: Route; icon: typeof IconGrid; soon?: boolean }[] = [
   { label: 'Projects', route: { name: 'projects' }, icon: IconGrid },
   { label: 'Components', route: { name: 'later', screen: 'components' }, icon: IconCode, soon: true },
   { label: 'Blocks', route: { name: 'blocks' }, icon: IconBlocks },
+  { label: 'Coverage', route: { name: 'coverage' }, icon: IconChecklist },
   { label: 'Pipelines', route: { name: 'pipelines' }, icon: IconPipeline },
   { label: 'Health', route: { name: 'later', screen: 'health' }, icon: IconHealth, soon: true },
   { label: 'Releases', route: { name: 'later', screen: 'releases' }, icon: IconRelease, soon: true },

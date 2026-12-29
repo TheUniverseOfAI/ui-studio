@@ -15,8 +15,10 @@ import * as R from './sections-react';
 import * as J from './sections-js';
 import { STATIC_BLOCKS } from './static-blocks';
 import { LAYOUT_BLOCKS, layoutJs, layoutReact } from './layout-blocks';
+import { kitProps, kitSource } from './kit';
+import { KIT } from './kit/catalog';
 
-export type Category = 'Pages' | 'Marketing' | 'Forms' | 'Auth' | 'Layout' | 'Data' | 'Shop' | 'Content' | 'Feedback' | 'Connectors';
+export type Category = 'Pages' | 'Marketing' | 'Forms' | 'Auth' | 'Layout' | 'Navigation' | 'Controls' | 'Overlays' | 'Records' | 'Workflow' | 'Account' | 'Admin' | 'Charts' | 'Data' | 'Shop' | 'Content' | 'Feedback' | 'Connectors';
 
 export interface PropDef {
   name: string;
@@ -279,6 +281,24 @@ for (const d of LAYOUT_BLOCKS)
     container: d.container,
   };
 
+// The UI kit: controls, overlays, navigation, records and app screens, written from templates.
+for (const d of KIT)
+  SECTIONS[d.component] = {
+    component: d.component,
+    title: d.title,
+    icon: d.title[0],
+    props: kitProps(d),
+    source: (g) => kitSource(d, g),
+    support: (g) => Object.assign({}, ...(d.data ?? []).map((k) => A.dataApiFile(g, k))),
+    wiring: (g) => [
+      ...(d.container ? [{ code: 'children', text: 'drop blocks inside it on the Canvas' }] : []),
+      ...(d.data ?? []).map((k) => ({ code: `src/api/${k}.${g.mod}`, text: 'stand-in data until your API is ready' })),
+      ...(d.wiring ? [{ code: d.component, text: d.wiring }] : []),
+      ...(!d.container && !d.data ? [{ code: 'props', text: 'set in the inspector' }] : []),
+    ],
+    container: d.container,
+  };
+
 const DATA: [string, string, string, string, (g: GenContext) => string][] = [
   ['ProductGrid', 'Product grid', 'products', 'Shop', A.productGrid],
   ['BlogList', 'Blog posts', 'posts', 'From the blog', A.blogList],
@@ -402,15 +422,15 @@ export const LIBRARY: LibraryBlock[] = [
   { id: 'live-feed', title: 'Live activity feed', category: 'Connectors', description: 'Messages pushed as they happen', sections: ['LiveFeed'] },
 ];
 
+const kebab = (s: string) => s.replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase();
+for (const d of KIT) LIBRARY.push({ id: d.id ?? kebab(d.component), title: d.title, category: d.category as Category, description: d.description, sections: [d.component] });
+
 /** Blocks planned for later milestones, shown in the library so the shape is clear. */
 export const LATER: Partial<Record<Category, string[]>> = {
   Forms: ['Multi-step form', 'Date and time pickers'],
-  Layout: ['App shell with side menu', 'Tabs'],
-  Feedback: ['Modal and confirm', 'Loading skeletons'],
-  Auth: ['Passkey'],
 };
 
-export const CATEGORIES: Category[] = ['Pages', 'Marketing', 'Layout', 'Content', 'Forms', 'Auth', 'Data', 'Shop', 'Feedback', 'Connectors'];
+export const CATEGORIES: Category[] = ['Pages', 'Marketing', 'Layout', 'Navigation', 'Content', 'Controls', 'Forms', 'Overlays', 'Feedback', 'Records', 'Data', 'Workflow', 'Auth', 'Account', 'Admin', 'Charts', 'Shop', 'Connectors'];
 
 export function defaultProps(component: string, s: Stack): Record<string, string> {
   const def = SECTIONS[component];

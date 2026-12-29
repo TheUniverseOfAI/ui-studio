@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { Sidebar } from './components/Sidebar';
 import { BlocksLibrary } from './screens/BlocksLibrary';
+import { Coverage } from './screens/Coverage';
 import { Later } from './screens/Later';
 import { NewProject } from './screens/NewProject';
 import { PipelineEditor } from './screens/Pipeline';
@@ -23,7 +24,7 @@ export function App() {
   }, [theme]);
 
   useEffect(() => {
-    const titles: Record<string, string> = { projects: 'Projects', new: 'New project', blocks: 'Blocks', settings: 'Settings', later: 'Coming later', pipelines: 'Pipelines' };
+    const titles: Record<string, string> = { projects: 'Projects', new: 'New project', blocks: 'Blocks', settings: 'Settings', later: 'Coming later', pipelines: 'Pipelines', coverage: 'Coverage' };
     document.title = `${route.name === 'project' ? project?.name ?? 'Project' : route.name === 'pipeline' ? `${project?.name ?? 'Project'} pipeline` : titles[route.name]} · UI Studio`;
   }, [route, project?.name]);
 
@@ -65,6 +66,7 @@ export function App() {
         {route.name === 'blocks' && <BlocksLibrary />}
         {route.name === 'pipelines' && <Pipelines />}
         {route.name === 'settings' && <Settings />}
+        {route.name === 'coverage' && <Coverage />}
         {route.name === 'later' && <Later screen={route.screen} />}
       </main>
     </div>
