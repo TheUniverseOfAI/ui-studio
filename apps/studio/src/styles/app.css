@@ -380,3 +380,7 @@ li:hover > .row-actions, li:focus-within > .row-actions, .layer-row:hover > .row
 .export-option { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--gc-border); border-radius: var(--r-md); }
 .export-option .btn { justify-self: start; }
 .export-steps { margin: 0; padding: 8px 10px; background: var(--gc-surface-2); border-radius: var(--r-sm); white-space: pre-wrap; }
+/* Rows with buttons beside them never widen the side panel. */
+.ws-left { overflow-x: hidden; }
+.pages-list li > .tree, .layer-row > .tree { width: auto; }
+.stage-tools { background: var(--gc-bg); margin: 0 calc(var(--sp-6) * -1); padding-inline: var(--sp-6); }
