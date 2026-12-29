@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
 import { SECTIONS } from '../lib/blocks/registry';
 import { gen } from '../lib/codegen';
-import { blockFilePath, pageFilePath, type BlockInstance } from '../lib/page-model';
+import { blockFilePath, flatBlocks, pageFilePath, type BlockInstance } from '../lib/page-model';
 import { pinnedPackages } from '../lib/pinning';
 import type { Project } from '../lib/project';
 import { describeStack } from '../lib/stack';
 import { IconCode, IconCopy, IconDown, IconTrash, IconUp } from '../components/Icons';
-import { getPage } from '../lib/project';
+import { getPage, isContainer, type BlockPlace } from '../lib/project';
 import { sectionTitle } from './Layers';
 
 /** A text field that edits locally and saves after a short pause, so typing stays smooth. */
@@ -27,14 +27,17 @@ interface Props {
   block: BlockInstance | null;
   index: number;
   onProp: (name: string, value: string) => void;
-  onMove: (to: number) => void;
+  /** Moves the block up or down among the blocks next to it. */
+  onMove: (delta: -1 | 1) => void;
+  /** Where the block is: its layout block and the blocks next to it. */
+  place?: BlockPlace | null;
   onRemove: () => void;
   onDuplicate?: () => void;
   onOpenFile: (path: string) => void;
   pageName?: string;
 }
 
-export function Inspector({ project, block, index, onProp, onMove, onRemove, onDuplicate, onOpenFile, pageName = 'Home' }: Props) {
+export function Inspector({ project, block, index, onProp, onMove, onRemove, onDuplicate, onOpenFile, pageName = 'Home', place }: Props) {
   const page = getPage(project, pageName);
   const pageFile = pageFilePath(project.stack, page.name);
   if (!block) {
@@ -59,7 +62,7 @@ export function Inspector({ project, block, index, onProp, onMove, onRemove, onD
           </div>
           <div>
             <span className="label">Blocks</span>
-            <span className="text-sm">{page.blocks.length === 0 ? 'None yet' : page.blocks.length}</span>
+            <span className="text-sm">{page.blocks.length === 0 ? 'None yet' : flatBlocks(page.blocks).length}</span>
           </div>
           <div>
             <span className="label">Stack</span>
@@ -86,7 +89,7 @@ export function Inspector({ project, block, index, onProp, onMove, onRemove, onD
   const def = SECTIONS[block.component];
   const wiring = def ? def.wiring(gen(project.stack)) : [];
   const file = blockFilePath(project.stack, block.component);
-  const total = page.blocks.length;
+  const total = place?.siblings.length ?? page.blocks.length;
   return (
     <aside className="ws-right" aria-label="Inspector">
       <div className="insp-head">
@@ -99,6 +102,16 @@ export function Inspector({ project, block, index, onProp, onMove, onRemove, onD
         </span>
       </div>
       <div className="insp-body">
+        {place?.parent && (
+          <p className="text-xs text-muted">
+            Inside {sectionTitle(place.parent.component)}, {index + 1} of {total}
+          </p>
+        )}
+        {isContainer(block.component) && (
+          <p className="text-xs text-muted">
+            {(block.children?.length ?? 0) === 0 ? 'Empty. Drag blocks into it on the page or in Layers, or press Add inside.' : `Holds ${block.children!.length} block${block.children!.length === 1 ? '' : 's'}.`}
+          </p>
+        )}
         {!def && <p className="text-sm text-muted">This is your own component, so its props are edited in code.</p>}
         {def?.props.map((p) => {
           const id = `prop-${block.id}-${p.name}`;
@@ -144,10 +157,10 @@ export function Inspector({ project, block, index, onProp, onMove, onRemove, onD
             <IconCode />
             Open code
           </button>
-          <button type="button" className="btn btn-ghost btn-sm btn-icon" aria-label="Move up" title="Move up" disabled={index <= 0} onClick={() => onMove(index - 1)}>
+          <button type="button" className="btn btn-ghost btn-sm btn-icon" aria-label="Move up" title="Move up" disabled={index <= 0} onClick={() => onMove(-1)}>
             <IconUp />
           </button>
-          <button type="button" className="btn btn-ghost btn-sm btn-icon" aria-label="Move down" title="Move down" disabled={index >= total - 1} onClick={() => onMove(index + 2)}>
+          <button type="button" className="btn btn-ghost btn-sm btn-icon" aria-label="Move down" title="Move down" disabled={index >= total - 1} onClick={() => onMove(1)}>
             <IconDown />
           </button>
           {onDuplicate && (

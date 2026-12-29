@@ -1,13 +1,20 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import runtimeVersions from '../generated/runtime-versions.json';
 import { Dialog } from '../components/Dialog';
-import { useProjects } from '../store/projects';
+import { useProjects, useSaveStatus } from '../store/projects';
+import { askPersistent, storageEstimate } from '../store/storage';
 import { useUi } from '../store/ui';
 
 export function Settings() {
   const { theme, setTheme } = useUi();
   const { projects, clear } = useProjects();
   const [confirm, setConfirm] = useState(false);
+  const save = useSaveStatus();
+  const [est, setEst] = useState<Awaited<ReturnType<typeof storageEstimate>>>(null);
+  useEffect(() => {
+    void storageEstimate().then(setEst);
+  }, [projects.length]);
+  const mb = (n: number) => `${(n / 1024 / 1024).toFixed(n < 10 * 1024 * 1024 ? 1 : 0)} MB`;
   const rv = runtimeVersions as Record<string, Record<string, string>>;
   return (
     <div className="page">
@@ -31,8 +38,20 @@ export function Settings() {
             Your projects
           </h2>
           <p className="text-sm text-muted">
-            {projects.length} project{projects.length === 1 ? ' is' : 's are'} saved in this browser only. Accounts, sync and GitHub come with the backend in milestone 3.
+            {projects.length} project{projects.length === 1 ? ' is' : 's are'} saved in this browser only
+            {save.backend === 'indexeddb' ? ', in its IndexedDB storage' : save.backend === 'localStorage' ? ', in its localStorage' : save.backend === 'memory' ? ', and only until you close the tab, because this browser does not allow saving here' : ''}. Accounts and sync come with the backend. To keep a copy or move projects to another browser, use Export all on Projects and Import there.
           </p>
+          {est && (
+            <p className="text-sm text-muted">
+              Using {mb(est.usage)} of about {mb(est.quota)}.{' '}
+              {est.persisted ? 'The browser keeps this storage even when space runs low.' : 'The browser may clear this storage when space runs low.'}{' '}
+              {!est.persisted && (
+                <button type="button" className="link-btn" onClick={() => void askPersistent().then(() => storageEstimate().then(setEst))}>
+                  Ask the browser to keep it
+                </button>
+              )}
+            </p>
+          )}
           <div>
             <button type="button" className="btn btn-danger" disabled={!projects.length} onClick={() => setConfirm(true)}>
               Delete all projects

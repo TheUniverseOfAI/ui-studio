@@ -1,6 +1,6 @@
 /** Project operations. All pure: they take a project and return a new one, so the store and the tests share them. */
 import { SECTIONS, defaultProps, sectionFiles } from './blocks/registry';
-import { pageFilePath, pageNameOf, parsePageFile, reconcile, updatePageFile, type BlockInstance, type PageModel, emptyPage } from './page-model';
+import { flatBlocks, pageFilePath, pageNameOf, parsePageFile, reconcile, updatePageFile, type BlockInstance, type PageModel, emptyPage } from './page-model';
 import { featuresOf, hasRouter, modExt, srcPath, type Stack, type WorkspaceView } from './stack';
 import { createProjectFiles, upgradeBlockCss, type Files } from './templates';
 import { addRouteEntry, addRouteLine, routerFileTs, routesFileTs, setSignedIn } from './setup/router';
@@ -18,6 +18,8 @@ export interface Project {
   updatedAt: number;
   /** Set when the page file was edited into a shape the Canvas cannot read. */
   pageSyncError: string | null;
+  /** The page file that cannot be read, while pageSyncError is set. */
+  pageSyncFile?: string;
   /** Where you placed nodes in the Graph view. Nodes you never moved are laid out automatically. */
   graphPositions?: Record<string, { x: number; y: number }>;
   /** Pages besides Home, each with its own file in src/pages and a route. */
@@ -108,9 +110,58 @@ export function getPage(p: Pick<Project, 'page' | 'pages'>, name = 'Home'): Page
   return allPages(p).find((x) => x.name === name) ?? p.page;
 }
 
-/** The page a block instance is on. */
+/** The page a block instance is on, at any depth. */
 export function pageOfBlock(p: Pick<Project, 'page' | 'pages'>, id: string): PageModel {
-  return allPages(p).find((x) => x.blocks.some((b) => b.id === id)) ?? p.page;
+  return allPages(p).find((x) => flatBlocks(x.blocks).some((b) => b.id === id)) ?? p.page;
+}
+
+/** Whether a component takes other blocks inside it (Section, Columns, Stack, Card). */
+export const isContainer = (component: string) => !!SECTIONS[component]?.container;
+
+export interface BlockPlace {
+  block: BlockInstance;
+  /** The layout block it is inside, or null at the top of the page. */
+  parent: BlockInstance | null;
+  index: number;
+  siblings: BlockInstance[];
+}
+
+/** Where a block is in a page's tree. */
+export function findBlock(blocks: BlockInstance[], id: string, parent: BlockInstance | null = null): BlockPlace | null {
+  for (let i = 0; i < blocks.length; i++) {
+    const b = blocks[i];
+    if (b.id === id) return { block: b, parent, index: i, siblings: blocks };
+    if (b.children) {
+      const inner = findBlock(b.children, id, b);
+      if (inner) return inner;
+    }
+  }
+  return null;
+}
+
+/** True when `id` is `ancestor` or inside it. */
+export function isInside(blocks: BlockInstance[], id: string, ancestor: string): boolean {
+  const a = findBlock(blocks, ancestor);
+  return !!a && (a.block.id === id || flatBlocks(a.block.children ?? []).some((b) => b.id === id));
+}
+
+/** Changes one level of the tree: the top of the page (parent null) or inside a layout block. */
+function editLevel(blocks: BlockInstance[], parent: string | null, fn: (level: BlockInstance[]) => BlockInstance[]): BlockInstance[] {
+  if (parent === null) return fn(blocks);
+  return blocks.map((b) => (b.id === parent ? { ...b, children: fn(b.children ?? []) } : b.children ? { ...b, children: editLevel(b.children, parent, fn) } : b));
+}
+
+function dropFromTree(blocks: BlockInstance[], id: string): BlockInstance[] {
+  return blocks.filter((b) => b.id !== id).map((b) => (b.children ? { ...b, children: dropFromTree(b.children, id) } : b));
+}
+
+function mapTree(blocks: BlockInstance[], fn: (b: BlockInstance) => BlockInstance): BlockInstance[] {
+  return blocks.map((b) => fn(b.children ? { ...b, children: mapTree(b.children, fn) } : b));
+}
+
+/** Layout blocks always carry a children list, so they render as containers and take drops. */
+function normalize(blocks: BlockInstance[]): BlockInstance[] {
+  return mapTree(blocks, (b) => (isContainer(b.component) && !b.children ? { ...b, children: [] } : b));
 }
 
 function putPage(p: Project, page: PageModel): Project {
@@ -123,15 +174,30 @@ function withPage(p: Project, page: PageModel, extraFiles: Files = {}): Project 
   // New files only fill gaps: a block you already edited keeps your version.
   for (const [k, v] of Object.entries(extraFiles)) if (!(k in p.files)) files[k] = v;
   files[path] = updatePageFile(p.stack, p.files[path] ?? '', page, knownComponents());
-  return { ...putPage(p, page), files, updatedAt: Date.now(), pageSyncError: null };
+  return { ...putPage(p, page), files, updatedAt: Date.now(), pageSyncError: null, pageSyncFile: undefined };
 }
 
-/** Inserts sections at an index (end of page by default) on a page (Home by default). Returns the project and the new instance ids. */
-export function insertSections(p: Project, components: string[], index?: number, pageName = 'Home'): { project: Project; ids: string[] } {
-  const page = getPage(p, pageName);
-  const added: BlockInstance[] = components.map((c) => ({ id: newId(), component: c, props: defaultProps(c, p.stack) }));
-  const blocks = [...page.blocks];
-  blocks.splice(Math.max(0, Math.min(index ?? blocks.length, blocks.length)), 0, ...added);
+/**
+ * Writes a page's canvas region again from what the Canvas shows, after a code
+ * edit it could not read. Code outside the region stays as you wrote it.
+ */
+export function restorePageRegion(p: Project, pageName: string): Project {
+  return withPage(p, getPage(p, pageName));
+}
+
+/**
+ * Inserts sections at an index (end by default) on a page (Home by default),
+ * at the top of the page or inside a layout block. Returns the project and the new instance ids.
+ */
+export function insertSections(p: Project, components: string[], index?: number, pageName = 'Home', parent: string | null = null): { project: Project; ids: string[] } {
+  const page = parent ? pageOfBlock(p, parent) : getPage(p, pageName);
+  if (parent && !isContainer(findBlock(page.blocks, parent)?.block.component ?? '')) parent = null;
+  const added: BlockInstance[] = components.map((c) => ({ id: newId(), component: c, props: defaultProps(c, p.stack), ...(isContainer(c) ? { children: [] } : {}) }));
+  const blocks = editLevel(page.blocks, parent, (level) => {
+    const next = [...level];
+    next.splice(Math.max(0, Math.min(index ?? next.length, next.length)), 0, ...added);
+    return next;
+  });
   const files: Files = Object.assign({}, ...components.map((c) => sectionFiles(c, p.stack)));
   // Blocks bring their styles: projects made before those styles existed get them now.
   const project = withPage({ ...p, files: upgradeBlockCss(p.files) }, { ...page, blocks }, files);
@@ -140,23 +206,41 @@ export function insertSections(p: Project, components: string[], index?: number,
 
 export function removeBlock(p: Project, id: string): Project {
   const page = pageOfBlock(p, id);
-  return withPage(p, { ...page, blocks: page.blocks.filter((b) => b.id !== id) });
+  return withPage(p, { ...page, blocks: dropFromTree(page.blocks, id) });
 }
 
-export function moveBlock(p: Project, id: string, toIndex: number): Project {
+/**
+ * Moves a block to an index in a parent: the same parent when `toParent` is
+ * left out, the top of the page for null, or a layout block's id. The index
+ * counts the parent's blocks as they are before the move. A layout block cannot go inside itself.
+ */
+export function moveBlock(p: Project, id: string, toIndex: number, toParent?: string | null): Project {
   const page = pageOfBlock(p, id);
-  const blocks = [...page.blocks];
-  const from = blocks.findIndex((b) => b.id === id);
-  if (from < 0) return p;
-  const [b] = blocks.splice(from, 1);
-  const to = Math.max(0, Math.min(toIndex > from ? toIndex - 1 : toIndex, blocks.length));
-  blocks.splice(to, 0, b);
+  const at = findBlock(page.blocks, id);
+  if (!at) return p;
+  const parent = toParent === undefined ? (at.parent?.id ?? null) : toParent;
+  if (parent !== null) {
+    const target = findBlock(page.blocks, parent);
+    if (!target || !isContainer(target.block.component) || isInside(page.blocks, parent, id)) return p;
+  }
+  const sameLevel = (at.parent?.id ?? null) === parent;
+  let to = toIndex;
+  if (sameLevel) {
+    if (to > at.index) to -= 1;
+    if (to === at.index) return p;
+  }
+  const without = dropFromTree(page.blocks, id);
+  const blocks = editLevel(without, parent, (level) => {
+    const next = [...level];
+    next.splice(Math.max(0, Math.min(to, next.length)), 0, at.block);
+    return next;
+  });
   return withPage(p, { ...page, blocks });
 }
 
 export function setBlockProp(p: Project, id: string, name: string, value: string): Project {
   const page = pageOfBlock(p, id);
-  return withPage(p, { ...page, blocks: page.blocks.map((b) => (b.id === id ? { ...b, props: { ...b.props, [name]: value } } : b)) });
+  return withPage(p, { ...page, blocks: mapTree(page.blocks, (b) => (b.id === id ? { ...b, props: { ...b.props, [name]: value } } : b)) });
 }
 
 /** Saves a file edit. Edits to a page file are read back into the Canvas. */
@@ -166,8 +250,8 @@ export function editFile(p: Project, path: string, content: string): Project {
   const page = name ? allPages(p).find((x) => x.name === name) : undefined;
   if (!page || path !== pageFilePath(p.stack, page.name)) return next;
   const parsed = parsePageFile(p.stack, content);
-  if (!parsed.ok) return { ...next, pageSyncError: parsed.reason };
-  return { ...putPage(next, { ...page, blocks: reconcile(page.blocks, parsed.blocks, () => newId()) }), pageSyncError: null };
+  if (!parsed.ok) return { ...next, pageSyncError: parsed.reason, pageSyncFile: path };
+  return { ...putPage(next, { ...page, blocks: normalize(reconcile(page.blocks, parsed.blocks, () => newId())) }), pageSyncError: null, pageSyncFile: undefined };
 }
 
 export function renameProject(p: Project, name: string): Project {
@@ -185,14 +269,19 @@ export function sampleProject(): Project {
   return insertSections(p, ['TopBar', 'Hero', 'FeatureCards', 'SignIn', 'Footer']).project;
 }
 
-/** Copies a block right after itself, with the same props. */
+const copyTree = (b: BlockInstance): BlockInstance => ({ ...b, id: newId(), props: { ...b.props }, ...(b.children ? { children: b.children.map(copyTree) } : {}) });
+
+/** Copies a block (and anything inside it) right after itself, with the same props. */
 export function duplicateBlock(p: Project, id: string): { project: Project; id: string | null } {
   const page = pageOfBlock(p, id);
-  const i = page.blocks.findIndex((b) => b.id === id);
-  if (i < 0) return { project: p, id: null };
-  const copy = { ...page.blocks[i], id: newId(), props: { ...page.blocks[i].props } };
-  const blocks = [...page.blocks];
-  blocks.splice(i + 1, 0, copy);
+  const at = findBlock(page.blocks, id);
+  if (!at) return { project: p, id: null };
+  const copy = copyTree(at.block);
+  const blocks = editLevel(page.blocks, at.parent?.id ?? null, (level) => {
+    const next = [...level];
+    next.splice(at.index + 1, 0, copy);
+    return next;
+  });
   return { project: withPage(p, { ...page, blocks }), id: copy.id };
 }
 

@@ -112,7 +112,19 @@ export function CodeEditor({ projectId, files, path, theme, reveal, onChange, on
       if (!model) monaco.editor.createModel(content, mod.languageFor(p), uri);
       else if (model.getValue() !== content && !timers.current.has(p)) {
         applying.current = true;
-        model.pushEditOperations([], [{ range: model.getFullModelRange(), text: content }], () => null);
+        // Replace only the part that changed, so the cursor and scroll stay where they were when the Canvas or the graph edits the file.
+        const old = model.getValue();
+        let start = 0;
+        while (start < old.length && start < content.length && old[start] === content[start]) start++;
+        let endOld = old.length;
+        let endNew = content.length;
+        while (endOld > start && endNew > start && old[endOld - 1] === content[endNew - 1]) {
+          endOld--;
+          endNew--;
+        }
+        const from = model.getPositionAt(start);
+        const to = model.getPositionAt(endOld);
+        model.pushEditOperations([], [{ range: new monaco.Range(from.lineNumber, from.column, to.lineNumber, to.column), text: content.slice(start, endNew) }], () => null);
         applying.current = false;
       }
     }

@@ -4,6 +4,7 @@
  * the page, or a new store, API call or route file. All functions are pure:
  * they take a project and return a new one, like the Canvas operations.
  */
+import { flatBlocks } from '../page-model';
 import { SECTIONS } from '../blocks/registry';
 import { lines as joinLines } from '../codegen';
 import { allPages, insertSections, removeBlock, type Project } from '../project';
@@ -252,7 +253,7 @@ export function disconnect(p: Project, edge: GraphEdge): WireResult {
     const pageName = edge.source.replace(/^page:/, '');
     const page = allPages(p).find((x) => x.name === pageName) ?? p.page;
     let project = p;
-    for (const b of page.blocks.filter((x) => x.component === component)) project = removeBlock(project, b.id);
+    for (const b of flatBlocks(page.blocks).filter((x) => x.component === component)) project = removeBlock(project, b.id);
     return { project, note: `Took ${component} off the ${page.name} page. Its file stays in src/blocks.`, reveal: edge.file ? { path: edge.file } : undefined };
   }
   const { list } = readRegions(p);

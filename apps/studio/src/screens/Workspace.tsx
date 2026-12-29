@@ -1,17 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { IconBack, IconCode, IconCopy, IconEye, IconPipeline, IconPlay, IconPlus, IconPointer, IconRedo, IconTrash, IconUndo } from '../components/Icons';
-import { PreviewFrame, type FrameLayout, type RunPayload } from '../components/PreviewFrame';
-import { findLibraryBlock } from '../lib/blocks/registry';
+import { IconBack, IconCode, IconCopy, IconDownload, IconEye, IconPipeline, IconPlay, IconPlus, IconPointer, IconRedo, IconTrash, IconUndo } from '../components/Icons';
+import { PreviewFrame, type FrameDrag, type FrameLayout, type FrameMark, type RunPayload } from '../components/PreviewFrame';
+import { SECTIONS, findLibraryBlock } from '../lib/blocks/registry';
 import type { Diagnostic } from '../lib/bundler';
 import { CheckRunner, type CheckReport, type Theme } from '../lib/checks/a11y';
-import { pageFilePath } from '../lib/page-model';
+import { flatBlocks, pageFilePath, previewPageFile } from '../lib/page-model';
+import { projectFileName, projectToJson } from '../lib/project-file';
+import { prepareDownloads, saveFiles } from '../lib/download';
 import { runtimeTarget } from '../lib/pinning';
 import * as P from '../lib/project';
-import { getPage, pageRoute, type Project } from '../lib/project';
+import { allPages, findBlock, getPage, isContainer, pageRoute, type Project } from '../lib/project';
 import { useBuild } from '../lib/preview/useBuild';
 import { describeStack, hasRouter, type WorkspaceView } from '../lib/stack';
 import { entryFile } from '../lib/templates';
-import { history, projectActions } from '../store/projects';
+import { history, projectActions, useSaveStatus } from '../store/projects';
 import { BlockPicker } from '../workspace/BlockPicker';
 import { Pages, type PageAction } from '../workspace/Pages';
 import { go } from '../store/route';
@@ -19,7 +21,7 @@ import { useUi } from '../store/ui';
 import { Dock, type ConsoleLine, type DockTab } from '../workspace/Dock';
 import { Inspector } from '../workspace/Inspector';
 import { Layers, sectionTitle } from '../workspace/Layers';
-import { insertionIndex, insertionY, isBlockDrag, readDrag, type DragItem } from '../workspace/dnd';
+import { dropTarget, isBlockDrag, readDrag, type DragItem, type DropTarget } from '../workspace/dnd';
 import { analyzeProject } from '../lib/graph/analyze';
 import { galleryFiles } from '../lib/graph/gallery';
 import { GraphPanel } from '../workspace/graph/GraphPanel';
@@ -29,9 +31,20 @@ type StageTheme = 'light' | 'dark' | 'both';
 
 export function Workspace({ project }: { project: Project }) {
   const appTheme = useUi((s) => s.theme);
+  const save = useSaveStatus();
   const target = runtimeTarget(project.stack);
   const entry = entryFile(project.stack);
-  const build = useBuild(project.files, entry);
+  // The Canvas runs a copy of the page files with each block wrapped in a marker, so clicks and drags map to blocks.
+  const canvasFiles = useMemo(() => {
+    const files = { ...project.files };
+    for (const pg of allPages(project)) {
+      const path = pageFilePath(project.stack, pg.name);
+      if (files[path] !== undefined && !(project.pageSyncError && project.pageSyncFile === path)) files[path] = previewPageFile(project.stack, files[path], pg);
+    }
+    return files;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [project.files, project.page, project.pages, project.stack, project.pageSyncError]);
+  const build = useBuild(canvasFiles, entry);
 
   const view: WorkspaceView = project.view ?? 'canvas';
   const setView = (v: WorkspaceView) => {
@@ -41,7 +54,7 @@ export function Workspace({ project }: { project: Project }) {
   };
   const [graphSel, setGraphSel] = useState<GraphSelection>(null);
   const [pageName, setPageName] = useState('Home');
-  const [picker, setPicker] = useState<{ at: number; where: 'above' | 'below' } | null>(null);
+  const [picker, setPicker] = useState<{ at: number; parent: string | null; title: string } | null>(null);
   const [, setHistoryTick] = useState(0);
   useEffect(() => history.subscribe(() => setHistoryTick((n) => n + 1)), []);
   const canUndo = history.canUndo(project.id);
@@ -62,7 +75,11 @@ export function Workspace({ project }: { project: Project }) {
   const [consoleLines, setConsoleLines] = useState<ConsoleLine[]>([]);
   const [layout, setLayout] = useState<FrameLayout>({ height: 0, blocks: [] });
   const [dragging, setDragging] = useState(false);
-  const [dropAt, setDropAt] = useState<number | null>(null);
+  const [drop, setDrop] = useState<DropTarget | null>(null);
+  /** The block being moved by a drag, from Layers or on the page itself. */
+  const moving = useRef<string | null>(null);
+  const [editReq, setEditReq] = useState<{ id: string; prop: string; nonce: number } | null>(null);
+  const [hint, setHint] = useState<string | null>(null);
   const [lastMs, setLastMs] = useState<number | null>(null);
   const [renaming, setRenaming] = useState(false);
   const firstFrame = useRef<HTMLDivElement>(null);
@@ -118,13 +135,44 @@ export function Workspace({ project }: { project: Project }) {
   }, [page.name, pageName]);
   const blocks = page.blocks;
   const pageHash = hasRouter(project.stack) ? `#${page.name === project.page.name ? '/' : (pageRoute(project, page.name)?.path ?? '/')}` : undefined;
-  const selectedIndex = selected ? blocks.findIndex((b) => b.id === selected) : -1;
-  const selectedBlock = selectedIndex >= 0 ? blocks[selectedIndex] : null;
-  const labels = useMemo(() => blocks.map((b) => sectionTitle(b.component)), [blocks]);
+  const flat = useMemo(() => flatBlocks(blocks), [blocks]);
+  const place = selected ? findBlock(blocks, selected) : null;
+  const selectedBlock = place?.block ?? null;
+  const selectedIndex = place?.index ?? -1;
+  const containers = useMemo(() => new Set(flat.filter((b) => isContainer(b.component)).map((b) => b.id)), [flat]);
+  const labels = useMemo(() => Object.fromEntries(flat.map((b) => [b.id, sectionTitle(b.component)])), [flat]);
+  const textProps = useMemo(
+    () =>
+      Object.fromEntries(
+        flat.map((b) => [b.id, Object.fromEntries((SECTIONS[b.component]?.props ?? []).filter((d) => d.kind === 'text').map((d) => [d.name, b.props[d.name] ?? d.default]))]),
+      ),
+    [flat],
+  );
+  const firstTextProp = (id: string) => {
+    const b = flat.find((x) => x.id === id);
+    return (SECTIONS[b?.component ?? '']?.props ?? []).find((d) => d.kind === 'text')?.name ?? null;
+  };
 
   useEffect(() => {
-    if (selected && !blocks.some((b) => b.id === selected)) setSelected(null);
-  }, [blocks, selected]);
+    if (selected && !flat.some((b) => b.id === selected)) setSelected(null);
+  }, [flat, selected]);
+  // A block selected from Layers, the graph or a new insert scrolls into view on the stage.
+  const scrollWanted = useRef(false);
+  useEffect(() => {
+    if (!scrollWanted.current || !selected) return;
+    const box = layout.blocks.find((b) => b.id === selected);
+    const frame = firstFrame.current?.querySelector('iframe');
+    const stage = firstFrame.current?.closest('.stage') as HTMLElement | null;
+    if (!box || !frame || !stage) return;
+    scrollWanted.current = false;
+    const top = frame.getBoundingClientRect().top - stage.getBoundingClientRect().top + stage.scrollTop + box.top;
+    if (top < stage.scrollTop + 40 || top + Math.min(box.height, 200) > stage.scrollTop + stage.clientHeight) stage.scrollTo({ top: Math.max(0, top - 80), behavior: 'smooth' });
+  }, [selected, layout]);
+  useEffect(() => {
+    if (!hint) return;
+    const t = setTimeout(() => setHint(null), 3500);
+    return () => clearTimeout(t);
+  }, [hint]);
 
   // The graph is read from the code on every change, so code edits show up in it at once.
   const graph = useMemo(() => analyzeProject(project), [project.files, project.page, project.stack]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -142,7 +190,8 @@ export function Workspace({ project }: { project: Project }) {
   // Selection stays in sync: a block on the Canvas is its component's node in the graph.
   const selectBlock = (id: string | null, fromCanvas = true) => {
     setSelected(id);
-    const comp = id ? blocks.find((b) => b.id === id)?.component : null;
+    scrollWanted.current = !fromCanvas;
+    const comp = id ? flat.find((b) => b.id === id)?.component : null;
     if (comp) {
       setGraphSel({ type: 'node', id: `comp:${comp}` });
       if (fromCanvas) setFocus({ id: `comp:${comp}`, nonce: Date.now() });
@@ -153,8 +202,8 @@ export function Workspace({ project }: { project: Project }) {
     if (sel?.type !== 'node') return;
     const node = graph.nodes.find((n) => n.id === sel.id);
     if (node?.kind === 'component') {
-      const current = selected && blocks.find((b) => b.id === selected);
-      if (!(current && current.component === node.component)) setSelected(blocks.find((b) => b.component === node.component)?.id ?? null);
+      const current = selected && flat.find((b) => b.id === selected);
+      if (!(current && current.component === node.component)) setSelected(flat.find((b) => b.component === node.component)?.id ?? null);
     } else setSelected(null);
     if (node?.file && dock.open && dock.tab === 'code') {
       setFile(node.file);
@@ -162,33 +211,55 @@ export function Workspace({ project }: { project: Project }) {
     }
   };
 
+  /** Where a new block goes when no place is given: inside a selected layout block, else after the selected block, else at the end. */
+  const defaultTarget = (): { parent: string | null; index: number } => {
+    if (place && isContainer(place.block.component)) return { parent: place.block.id, index: place.block.children?.length ?? 0 };
+    if (place) return { parent: place.parent?.id ?? null, index: place.index + 1 };
+    return { parent: null, index: blocks.length };
+  };
+
   const insert = useCallback(
-    (item: DragItem, index?: number) => {
+    (item: DragItem, at?: { parent: string | null; index: number }) => {
       if (item.kind === 'move') {
-        if (index != null) projectActions.move(project.id, item.blockId, index);
+        if (at) projectActions.move(project.id, item.blockId, at.index, at.parent);
         setSelected(item.blockId);
         return;
       }
       const components = item.kind === 'library' ? (findLibraryBlock(item.id)?.sections ?? []) : [item.component];
-      const at = index ?? (selectedIndex >= 0 ? selectedIndex + 1 : blocks.length);
-      const ids = projectActions.insert(project.id, components, at, page.name);
+      const where = at ?? defaultTarget();
+      const ids = projectActions.insert(project.id, components, where.index, page.name, where.parent);
       if (ids.length) {
+        scrollWanted.current = true;
         setSelected(ids[ids.length - 1]);
         setGraphSel({ type: 'node', id: `comp:${components[components.length - 1]}` });
       }
     },
-    [project.id, selectedIndex, blocks.length, page.name],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [project.id, place, blocks.length, page.name],
   );
 
   const removeBlock = (id: string) => {
-    const i = blocks.findIndex((b) => b.id === id);
+    const at = findBlock(blocks, id);
     projectActions.remove(project.id, id);
-    const next = blocks[i + 1] ?? blocks[i - 1];
+    const next = at ? (at.siblings[at.index + 1] ?? at.siblings[at.index - 1] ?? at.parent) : null;
     setSelected(next && next.id !== id ? next.id : null);
   };
   const duplicateBlock = (id: string) => {
     const copy = projectActions.duplicate(project.id, id);
     if (copy) setSelected(copy);
+  };
+  /** Moves the selected block up or down among the blocks next to it. */
+  const nudge = (id: string, delta: -1 | 1) => {
+    const at = findBlock(blocks, id);
+    if (!at) return;
+    const to = delta < 0 ? at.index - 1 : at.index + 2;
+    if (to < 0 || to > at.siblings.length) return;
+    projectActions.move(project.id, id, to, at.parent?.id ?? null);
+  };
+  const editText = (id: string) => {
+    const prop = firstTextProp(id);
+    if (prop) setEditReq({ id, prop, nonce: Date.now() });
+    else setHint('This block has no text to edit on the page. Change it in the inspector.');
   };
   const undo = () => history.undo(project.id);
   const redo = () => history.redo(project.id);
@@ -209,6 +280,21 @@ export function Workspace({ project }: { project: Project }) {
         duplicateBlock(selected);
       }
     };
+    const onNav = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (t && (t.closest('input, textarea, select, [contenteditable="true"], .monaco-editor, .react-flow, [role="dialog"]') || t.isContentEditable)) return;
+      if (!selected) return;
+      if (e.key === 'Escape') {
+        const at = findBlock(blocks, selected);
+        setSelected(at?.parent?.id ?? null);
+      } else if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+        e.preventDefault();
+        nudge(selected, e.key === 'ArrowUp' ? -1 : 1);
+      } else if ((e.key === 'Enter' || e.key === 'F2') && !(t && t.closest('button, a'))) {
+        e.preventDefault();
+        editText(selected);
+      }
+    };
     const onDel = (e: KeyboardEvent) => {
       if (e.key !== 'Delete' && e.key !== 'Backspace') return;
       const t = e.target as HTMLElement | null;
@@ -218,9 +304,11 @@ export function Workspace({ project }: { project: Project }) {
     };
     window.addEventListener('keydown', onKey);
     window.addEventListener('keydown', onDel);
+    window.addEventListener('keydown', onNav);
     return () => {
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('keydown', onDel);
+      window.removeEventListener('keydown', onNav);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [project.id, selected, blocks]);
@@ -267,17 +355,37 @@ export function Workspace({ project }: { project: Project }) {
 
   const buildFailed = build.result && !build.result.ok;
 
-  // Stage drag and drop: the iframe swallows drag events, so a layer covers it while dragging.
-  const dropIndexFor = (clientY: number) => {
-    const frame = firstFrame.current?.querySelector('iframe');
-    if (!frame) return blocks.length;
-    const top = frame.getBoundingClientRect().top;
-    return insertionIndex(clientY - top, layout.blocks);
+  // Stage drag and drop: the iframe swallows drag events, so a layer covers it while dragging from the side.
+  const frameRect = () => firstFrame.current?.querySelector('iframe')?.getBoundingClientRect() ?? null;
+  const targetAt = (x: number, y: number) => dropTarget(layout.blocks, containers, x, y, moving.current, layout.width ?? 0);
+  const dropForClient = (clientX: number, clientY: number) => {
+    const r = frameRect();
+    return r ? targetAt(clientX - r.left, clientY - r.top) : { parent: null, index: blocks.length, mark: { top: 0, left: 0, width: 0, height: 0, kind: 'line' as const } };
   };
+
+  // Dragging a block on the page itself: the frame reports the pointer, the studio decides where it lands.
+  const onFrameDrag = (d: FrameDrag) => {
+    if (d.phase === 'start') {
+      moving.current = d.id;
+      setSelected(d.id);
+    }
+    if (d.phase === 'start' || d.phase === 'move') {
+      setDrop(targetAt(d.x, d.y));
+      return;
+    }
+    const t = d.phase === 'end' ? targetAt(d.x, d.y) : null;
+    moving.current = null;
+    setDrop(null);
+    if (t) insert({ kind: 'move', blockId: d.id }, { parent: t.parent, index: t.index });
+  };
+  const mark: FrameMark | null = drop ? drop.mark : null;
 
   const frameEvents = (theme: Theme, primary: boolean) => ({
     onLayout: primary ? setLayout : undefined,
-    onSelect: primary ? (i: number) => blocks[i] && selectBlock(blocks[i].id) : undefined,
+    onSelect: primary ? (id: string | null) => id && selectBlock(id) : undefined,
+    onDrag: primary ? onFrameDrag : undefined,
+    onEditText: primary ? (e: { id: string; prop: string; value: string | null }) => e.value != null && projectActions.setProp(project.id, e.id, e.prop, e.value) : undefined,
+    onNoText: primary ? () => setHint('Double-click a heading, a line of text or a button label to edit it here.') : undefined,
     onAxe: (id: number, t: Theme, results: Parameters<CheckRunner['receive']>[2]) => runner.receive(id, t, results),
     onError: (e: { runId: number; message: string; stack?: string; kind: string }) => {
       if (e.kind === 'checks') {
@@ -322,13 +430,42 @@ export function Workspace({ project }: { project: Project }) {
 
             {selectedBlock && (
               <div className="sel-bar" role="toolbar" aria-label={`${sectionTitle(selectedBlock.component)} actions`}>
+                {place?.parent && (
+                  <button type="button" className="btn btn-ghost btn-sm" onClick={() => setSelected(place.parent!.id)} title="Select the layout block it is in (Escape)">
+                    {sectionTitle(place.parent.component)} ›
+                  </button>
+                )}
                 <span className="text-sm font-medium truncate">{sectionTitle(selectedBlock.component)}</span>
+                {(SECTIONS[selectedBlock.component]?.props ?? [])
+                  .filter((d) => d.kind === 'choice')
+                  .map((d) => (
+                    <label key={d.name} className="sel-prop">
+                      <span className="text-xs text-muted">{d.label}</span>
+                      <select className="select select-sm" value={selectedBlock.props[d.name] ?? d.default} onChange={(e) => projectActions.setProp(project.id, selectedBlock.id, d.name, e.target.value)}>
+                        {d.options!.map((o) => (
+                          <option key={o.value} value={o.value}>
+                            {o.label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  ))}
                 <span className="grow" />
-                <button type="button" className="btn btn-ghost btn-sm" onClick={() => setPicker({ at: selectedIndex, where: 'above' })}>
-                  <IconPlus /> Insert above
+                {firstTextProp(selectedBlock.id) && (
+                  <button type="button" className="btn btn-ghost btn-sm" onClick={() => editText(selectedBlock.id)} title="Or double-click the text (Enter)">
+                    Edit text
+                  </button>
+                )}
+                {isContainer(selectedBlock.component) && (
+                  <button type="button" className="btn btn-ghost btn-sm" onClick={() => setPicker({ at: selectedBlock.children?.length ?? 0, parent: selectedBlock.id, title: `Add a block inside ${sectionTitle(selectedBlock.component)}` })}>
+                    <IconPlus /> Add inside
+                  </button>
+                )}
+                <button type="button" className="btn btn-ghost btn-sm" onClick={() => setPicker({ at: selectedIndex, parent: place?.parent?.id ?? null, title: 'Insert a block above' })}>
+                  <IconPlus /> Above
                 </button>
-                <button type="button" className="btn btn-ghost btn-sm" onClick={() => setPicker({ at: selectedIndex + 1, where: 'below' })}>
-                  <IconPlus /> Insert below
+                <button type="button" className="btn btn-ghost btn-sm" onClick={() => setPicker({ at: selectedIndex + 1, parent: place?.parent?.id ?? null, title: 'Insert a block below' })}>
+                  <IconPlus /> Below
                 </button>
                 <button type="button" className="btn btn-ghost btn-sm" onClick={() => duplicateBlock(selectedBlock.id)} title="Ctrl or Cmd+D">
                   <IconCopy /> Duplicate
@@ -337,6 +474,34 @@ export function Workspace({ project }: { project: Project }) {
                   <IconTrash /> Delete
                 </button>
               </div>
+            )}
+            {project.pageSyncError && (
+              <div className="sync-bar" role="alert">
+                <span className="text-sm">
+                  <b>{project.pageSyncFile ?? 'The page file'} has code the Canvas cannot read,</b> so Canvas edits wait until it does. {project.pageSyncError}
+                </span>
+                <span className="flex gap-2">
+                  <button type="button" className="btn btn-outline btn-sm" onClick={() => openFile(project.pageSyncFile ?? pageFilePath(project.stack, page.name))}>
+                    <IconCode /> Fix it in code
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    title="Writes the block list between canvas:start and canvas:end again from the Canvas. The rest of the file stays."
+                    onClick={() => {
+                      const name = (project.pageSyncFile && project.pageSyncFile.match(/^src\/pages\/([A-Z]\w*)\./)?.[1]) ?? page.name;
+                      projectActions.restorePage(project.id, name);
+                    }}
+                  >
+                    Use the Canvas version
+                  </button>
+                </span>
+              </div>
+            )}
+            {hint && (
+              <p className="stage-hint text-xs" role="status">
+                {hint}
+              </p>
             )}
             <div className={`stage-frames${stageTheme === 'both' ? ' two' : ''}`}>
               {themes.map((t, i) => (
@@ -357,8 +522,11 @@ export function Workspace({ project }: { project: Project }) {
                       theme={t}
                       checkId={checkId}
                       labels={labels}
+                      blockProps={textProps}
                       selectable={!interact && !dragging}
-                      selectedIndex={selectedIndex >= 0 ? selectedIndex : null}
+                      selectedId={selected}
+                      mark={i === 0 ? mark : null}
+                      editRequest={i === 0 ? editReq : null}
                       autoHeight
                       minHeight={520}
                       title={`Live preview, ${t} theme`}
@@ -369,7 +537,7 @@ export function Workspace({ project }: { project: Project }) {
                       <div className="stage-empty">
                         <p className="font-semibold">Drag a block here</p>
                         <p className="text-sm text-muted">{page.name === 'Home' ? 'Start with the Home page, a Contact form or Email and password sign-in.' : `The ${page.name} page is empty. Add blocks from the left, or press Insert block.`}</p>
-                        <button type="button" className="btn btn-primary btn-sm" style={{ marginTop: 8, pointerEvents: 'auto' }} onClick={() => setPicker({ at: 0, where: 'below' })}>
+                        <button type="button" className="btn btn-primary btn-sm" style={{ marginTop: 8, pointerEvents: 'auto' }} onClick={() => setPicker({ at: 0, parent: null, title: 'Insert a block' })}>
                           <IconPlus /> Insert block
                         </button>
                       </div>
@@ -388,20 +556,19 @@ export function Workspace({ project }: { project: Project }) {
                   onDragOver={(e) => {
                     if (!isBlockDrag(e)) return;
                     e.preventDefault();
-                    setDropAt(dropIndexFor(e.clientY));
+                    setDrop(dropForClient(e.clientX, e.clientY));
                   }}
-                  onDragLeave={() => setDropAt(null)}
+                  onDragLeave={() => setDrop(null)}
                   onDrop={(e) => {
                     e.preventDefault();
                     const item = readDrag(e);
-                    const index = dropIndexFor(e.clientY);
+                    const t = dropForClient(e.clientX, e.clientY);
                     setDragging(false);
-                    setDropAt(null);
-                    if (item) insert(item, index);
+                    setDrop(null);
+                    moving.current = null;
+                    if (item) insert(item, { parent: t.parent, index: t.index });
                   }}
-                >
-                  {dropAt != null && <div className="drop-line" style={{ top: (firstFrame.current?.querySelector('iframe')?.offsetTop ?? 0) + (firstFrame.current?.offsetTop ?? 0) + insertionY(dropAt, layout.blocks) }} />}
-                </div>
+                />
               )}
             </div>
         </section>
@@ -457,6 +624,9 @@ export function Workspace({ project }: { project: Project }) {
           ))}
         </div>
         <div className="grow" />
+        <span className={`badge hide-sm ${save.state === 'error' ? 'badge-bad' : ''}`} role="status" title={save.message ?? (save.backend === 'indexeddb' ? 'Saved in this browser (IndexedDB)' : save.backend === 'localStorage' ? 'Saved in this browser (localStorage)' : undefined)}>
+          {save.state === 'error' ? 'Not saved' : save.state === 'saving' ? 'Saving…' : save.backend === 'memory' ? 'Not saved after you close the tab' : 'Saved'}
+        </span>
         <span className={`badge hide-sm ${build.building ? '' : buildFailed ? 'badge-bad' : 'badge-ok'}`} role="status">
           <span className="dot" aria-hidden="true" />
           {build.building && !build.result ? 'Starting the bundler…' : build.building ? 'Building…' : buildFailed ? 'Build failed' : `Built in your browser · ${lastMs ?? 0} ms`}
@@ -464,6 +634,20 @@ export function Workspace({ project }: { project: Project }) {
         <button type="button" className="btn btn-outline hide-sm" onClick={() => go({ name: 'pipeline', id: project.id })}>
           <IconPipeline />
           Pipeline
+        </button>
+        <button
+          type="button"
+          className="btn btn-outline"
+          title="Saves the whole project (pages, blocks, code and settings) as one JSON file you can import later"
+          onPointerEnter={() => void prepareDownloads()}
+          onClick={() =>
+            void saveFiles({ [projectFileName(project.name)]: projectToJson(project) }, `${projectFileName(project.name)}.zip`).then((o) =>
+              setHint(o === 'failed' ? 'Downloads are blocked here. Open Projects and use Export all from a browser tab.' : o === 'declined' ? 'Saving the JSON file was cancelled.' : `Saved ${projectFileName(project.name)}. Import it from Projects to open it again.`),
+            )
+          }
+        >
+          <IconDownload />
+          Save as JSON
         </button>
         <button type="button" className={`btn ${dock.open && dock.tab === 'code' ? 'btn-primary' : 'btn-outline'}`} aria-pressed={dock.open && dock.tab === 'code'} onClick={() => setDock((d) => (d.open && d.tab === 'code' ? { ...d, open: false } : { ...d, open: true, tab: 'code' }))}>
           <IconCode />
@@ -481,10 +665,14 @@ export function Workspace({ project }: { project: Project }) {
             <Layers
               blocks={blocks}
               selected={selected}
-              onSelect={(id) => selectBlock(id)}
-              onDrop={(item, index) => insert(item, index)}
+              onSelect={(id) => selectBlock(id, false)}
+              onDrop={(item, at) => insert(item, at)}
               onAdd={(item) => insert(item)}
-              onDragState={setDragging}
+              onDragState={(on, id) => {
+                setDragging(on);
+                moving.current = on ? (id ?? null) : null;
+                if (!on) setDrop(null);
+              }}
               onRemove={removeBlock}
               onDuplicate={duplicateBlock}
               pageName={page.name}
@@ -498,7 +686,8 @@ export function Workspace({ project }: { project: Project }) {
               block={selectedBlock}
               index={selectedIndex}
               onProp={(name, value) => selected && projectActions.setProp(project.id, selected, name, value)}
-              onMove={(to) => selected && projectActions.move(project.id, selected, to)}
+              onMove={(delta) => selected && nudge(selected, delta)}
+              place={place}
               onRemove={() => selected && removeBlock(selected)}
               onDuplicate={() => selected && duplicateBlock(selected)}
               onOpenFile={openFile}
@@ -519,11 +708,11 @@ export function Workspace({ project }: { project: Project }) {
 
       <BlockPicker
         open={picker != null}
-        title={picker?.where === 'above' ? 'Insert a block above' : 'Insert a block below'}
+        title={picker?.title ?? 'Insert a block'}
         stack={project.stack}
         onClose={() => setPicker(null)}
         onPick={(b) => {
-          const at = picker?.at ?? blocks.length;
+          const at = picker ? { parent: picker.parent, index: picker.at } : undefined;
           setPicker(null);
           insert({ kind: 'library', id: b.id }, at);
         }}

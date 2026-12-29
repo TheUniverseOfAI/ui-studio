@@ -14,6 +14,7 @@ import { jsStatic, reactStatic } from './dsl';
 import * as R from './sections-react';
 import * as J from './sections-js';
 import { STATIC_BLOCKS } from './static-blocks';
+import { LAYOUT_BLOCKS, layoutJs, layoutReact } from './layout-blocks';
 
 export type Category = 'Pages' | 'Marketing' | 'Forms' | 'Auth' | 'Layout' | 'Data' | 'Shop' | 'Content' | 'Feedback' | 'Connectors';
 
@@ -42,6 +43,8 @@ export interface SectionDef {
   wiring: (g: GenContext) => Wiring[];
   /** Why the block cannot go in this project (a missing connector or feature), or null. */
   requires?: (s: Stack) => string | null;
+  /** Layout blocks take other blocks inside them. */
+  container?: boolean;
 }
 
 export interface LibraryBlock {
@@ -263,6 +266,19 @@ for (const b of STATIC_BLOCKS)
     wiring: () => [{ code: 'props', text: 'text props, set in the inspector' }],
   };
 
+// Layout blocks that hold other blocks, and small content blocks to put in them.
+for (const d of LAYOUT_BLOCKS)
+  SECTIONS[d.component] = {
+    component: d.component,
+    title: d.title,
+    icon: d.icon,
+    props: d.props,
+    source: (g) => (g.react ? layoutReact(d, g) : layoutJs(d, g)),
+    support: none,
+    wiring: () => [{ code: d.container ? 'children' : 'props', text: d.container ? 'drop blocks inside it on the Canvas' : 'text props, edit them on the page or here' }],
+    container: d.container,
+  };
+
 const DATA: [string, string, string, string, (g: GenContext) => string][] = [
   ['ProductGrid', 'Product grid', 'products', 'Shop', A.productGrid],
   ['BlogList', 'Blog posts', 'posts', 'From the blog', A.blogList],
@@ -327,6 +343,13 @@ function formWiring(g: GenContext, schema: string, fn: string, api: string): Wir
 
 export const LIBRARY: LibraryBlock[] = [
   { id: 'home-page', title: 'Home page', category: 'Pages', description: 'Top bar, hero, feature cards that load data, and footer', sections: ['TopBar', 'Hero', 'FeatureCards', 'Footer'] },
+  { id: 'section', title: 'Section', category: 'Layout', description: 'A band that holds other blocks, with a background', sections: ['Section'] },
+  { id: 'columns', title: 'Columns', category: 'Layout', description: '2, 3 or 4 columns that hold blocks side by side', sections: ['Columns'] },
+  { id: 'stack', title: 'Stack', category: 'Layout', description: 'Blocks one under the other, or in a row', sections: ['Stack'] },
+  { id: 'card', title: 'Card', category: 'Layout', description: 'A box with a heading that holds blocks', sections: ['Card'] },
+  { id: 'heading', title: 'Heading', category: 'Content', description: 'A heading, level 1 to 3', sections: ['Heading'] },
+  { id: 'text', title: 'Text', category: 'Content', description: 'A paragraph', sections: ['Text'] },
+  { id: 'button', title: 'Button', category: 'Content', description: 'A link styled as a button', sections: ['Button'] },
   { id: 'top-bar', title: 'Top bar', category: 'Layout', description: 'Brand, links and one button', sections: ['TopBar'] },
   { id: 'page-header', title: 'Page header', category: 'Layout', description: 'Breadcrumbs, title, help line and an action', sections: ['PageHeader'] },
   { id: 'footer', title: 'Footer', category: 'Layout', description: 'Year, brand and a note', sections: ['Footer'] },

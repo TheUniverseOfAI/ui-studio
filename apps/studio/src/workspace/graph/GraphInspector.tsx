@@ -1,4 +1,5 @@
 /** Details for the selected node or wire, with the code it stands for. */
+import { flatBlocks } from '../../lib/page-model';
 import { useState } from 'react';
 import { clickTargets, readStores } from '../../lib/graph/analyze';
 import { addEvent, setStepSetter, type WireResult } from '../../lib/graph/wiring';
@@ -260,8 +261,8 @@ export function GraphInspector({ project, graph, selection, onReveal, onRemoveEd
   }
 
   const wires = graph.edges.filter((e) => e.source === node.id || e.target === node.id);
-  const onPages = node.component ? allPages(project).filter((pg) => pg.blocks.some((b) => b.component === node.component)) : [];
-  const block = node.component ? onPages.flatMap((pg) => pg.blocks).find((b) => b.component === node.component) : undefined;
+  const onPages = node.component ? allPages(project).filter((pg) => flatBlocks(pg.blocks).some((b) => b.component === node.component)) : [];
+  const block = node.component ? onPages.flatMap((pg) => flatBlocks(pg.blocks)).find((b) => b.component === node.component) : undefined;
   return (
     <aside className="ws-right" aria-label="Node details">
       <div className="insp-head">

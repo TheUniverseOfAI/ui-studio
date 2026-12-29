@@ -92,6 +92,13 @@ a { color: var(--gc-primary); }
 .tree:focus-visible { outline: none; box-shadow: var(--gc-ring); }
 .drag-handle { color: var(--gc-dim); flex-shrink: 0; cursor: grab; }
 .drop-before { box-shadow: inset 0 2px 0 var(--gc-primary); }
+.drop-after { box-shadow: inset 0 -2px 0 var(--gc-primary); }
+.drop-inside { box-shadow: inset 0 0 0 2px var(--gc-primary); border-radius: var(--r-sm); }
+.layers-nested { margin: 0; }
+.layer-count { margin-left: auto; padding: 0 6px; border-radius: 999px; background: var(--gc-surface-2); }
+.sel-prop { display: inline-flex; align-items: center; gap: 4px; margin-left: 8px; }
+.select-sm { height: 26px; padding: 0 6px; font-size: var(--text-xs); border-radius: var(--r-sm); border: 1px solid var(--gc-border-strong); background: var(--gc-surface); color: var(--gc-text); font-family: inherit; }
+.stage-hint { margin: -2px auto 8px; max-width: 980px; color: var(--gc-muted); text-align: center; }
 .drop-end { height: 2px; background: var(--gc-primary); border-radius: 2px; }
 .palette-item { display: flex; align-items: center; gap: 6px; padding: 6px 6px 6px 8px; border: 1px solid var(--gc-border); border-radius: var(--r-md); background: var(--gc-surface); cursor: grab; }
 .palette-item:hover { border-color: var(--gc-border-strong); }
@@ -320,8 +327,11 @@ a { color: var(--gc-primary); }
 .pages-list li.sel > .page-row { background: var(--gc-surface-3); color: var(--gc-text); }
 .page-row { display: flex; align-items: center; gap: 6px; width: 100%; }
 .page-row .mono { margin-left: auto; padding-right: 4px; }
-.row-actions { position: absolute; right: 2px; top: 50%; transform: translateY(-50%); display: none; gap: 1px; background: var(--gc-surface); border-radius: var(--r-sm); box-shadow: var(--sh-sm); }
-li:hover > .row-actions, li:focus-within > .row-actions { display: inline-flex; }
+.pages-list li, .layer-row { display: flex; align-items: center; gap: 2px; }
+.pages-list li > .tree, .layer-row > .tree { flex: 1; min-width: 0; }
+/* Row buttons sit beside the row, never over it, so the whole row stays clickable. */
+.row-actions { flex-shrink: 0; display: none; gap: 1px; }
+li:hover > .row-actions, li:focus-within > .row-actions, .layer-row:hover > .row-actions, .layer-row:focus-within > .row-actions { display: inline-flex; }
 .btn-xs { height: 22px; min-height: 22px; padding: 0 6px; font-size: 11px; }
 .btn-xs.btn-icon { width: 22px; padding: 0; }
 .btn-danger { background: var(--gc-bad); color: #fff; border-color: transparent; }
@@ -356,3 +366,6 @@ li:hover > .row-actions, li:focus-within > .row-actions { display: inline-flex; 
 }
 .chip[role="tab"][aria-selected="true"] { background: var(--gc-primary); border-color: var(--gc-primary); color: var(--gc-on-primary); }
 .ws-title-h { margin: 0; font: inherit; }
+.sync-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; justify-content: space-between; margin: 0 auto 8px; max-width: 980px; padding: 8px 12px; border-radius: var(--r-md); border: 1px solid color-mix(in srgb, var(--gc-warn) 45%, var(--gc-border)); background: color-mix(in srgb, var(--gc-warn) 10%, var(--gc-surface)); }
+.notice { margin: 0 0 12px; padding: 8px 12px; border-radius: var(--r-md); border: 1px solid var(--gc-border); background: var(--gc-surface); }
+.notice-bad { border-color: color-mix(in srgb, var(--gc-bad) 45%, var(--gc-border)); background: color-mix(in srgb, var(--gc-bad) 8%, var(--gc-surface)); color: var(--gc-bad); }

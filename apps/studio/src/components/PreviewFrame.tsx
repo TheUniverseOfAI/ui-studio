@@ -14,7 +14,24 @@ export interface RunPayload {
 
 export interface FrameLayout {
   height: number;
-  blocks: { top: number; left: number; width: number; height: number }[];
+  width?: number;
+  /** Every block's box, by instance id, with the layout block it is inside. */
+  blocks: { id: string; parent: string | null; top: number; left: number; width: number; height: number }[];
+}
+
+export interface FrameDrag {
+  phase: 'start' | 'move' | 'end' | 'cancel';
+  id: string;
+  x: number;
+  y: number;
+}
+
+export interface FrameMark {
+  top: number;
+  left: number;
+  width: number;
+  height: number;
+  kind: 'line' | 'box';
 }
 
 export interface PreviewEvents {
@@ -23,7 +40,13 @@ export interface PreviewEvents {
   onError?: (e: { runId: number; message: string; stack?: string; kind: string }) => void;
   onConsole?: (e: { level: string; text: string }) => void;
   onLayout?: (l: FrameLayout) => void;
-  onSelect?: (index: number) => void;
+  onSelect?: (id: string | null) => void;
+  onDrag?: (d: FrameDrag) => void;
+  /** A text edit made on the page: null value means it was cancelled. */
+  onEditText?: (e: { id: string; prop: string; value: string | null }) => void;
+  onEditing?: (e: { id: string; prop: string }) => void;
+  /** Double-click (or Edit text) found no text prop to edit there. */
+  onNoText?: (id: string) => void;
   onAxe?: (runId: number, theme: Theme, results: AxeResultsLike) => void;
 }
 
@@ -32,9 +55,16 @@ interface Props extends PreviewEvents {
   run: RunPayload | null;
   theme: Theme;
   checkId?: number | null;
-  labels?: string[];
+  /** Block labels by instance id, shown on the selection box. */
+  labels?: Record<string, string>;
+  /** Text props by instance id, so text on the page can be edited in place. */
+  blockProps?: Record<string, Record<string, string>>;
   selectable?: boolean;
-  selectedIndex?: number | null;
+  selectedId?: string | null;
+  /** The drop mark to draw while something is dragged over the page. */
+  mark?: FrameMark | null;
+  /** Asks the page to start editing a block's text prop in place. */
+  editRequest?: { id: string; prop: string; nonce: number } | null;
   autoHeight?: boolean;
   minHeight?: number;
   title: string;
@@ -66,8 +96,11 @@ export function assetText(path: string): Promise<string> {
   return p;
 }
 
+const NO_LABELS: Record<string, string> = {};
+const NO_PROPS: Record<string, Record<string, string>> = {};
+
 export function PreviewFrame(props: Props) {
-  const { target, run, theme, checkId, labels = [], selectable = false, selectedIndex = null, autoHeight = false, minHeight = 360, title, check = true, gallery, className, hash } = props;
+  const { target, run, theme, checkId, labels = NO_LABELS, blockProps = NO_PROPS, selectable = false, selectedId = null, mark = null, editRequest = null, autoHeight = false, minHeight = 360, title, check = true, gallery, className, hash } = props;
   const ref = useRef<HTMLIFrameElement>(null);
   const [ready, setReady] = useState(false);
   const [height, setHeight] = useState(minHeight);
@@ -122,7 +155,19 @@ export function PreviewFrame(props: Props) {
           ev.onLayout?.({ height: m.height, blocks: m.blocks });
           break;
         case 'select':
-          ev.onSelect?.(m.index);
+          ev.onSelect?.(m.id ?? null);
+          break;
+        case 'drag':
+          ev.onDrag?.({ phase: m.phase, id: m.id, x: m.x, y: m.y });
+          break;
+        case 'edit-text':
+          ev.onEditText?.({ id: m.id, prop: m.prop, value: m.value });
+          break;
+        case 'editing':
+          ev.onEditing?.({ id: m.id, prop: m.prop });
+          break;
+        case 'no-text':
+          ev.onNoText?.(m.id);
           break;
         case 'axe':
           ev.onAxe?.(m.runId, m.theme, m.results);
@@ -143,8 +188,8 @@ export function PreviewFrame(props: Props) {
     sentKey.current = key;
     sentRun.current = run.id;
     sentCheck.current = run.id;
-    post({ type: 'run', runId: run.id, code: run.code, css: run.css, theme, labels, selectable, check, gallery: gallery ?? null, hash: hash ?? null, axeOptions: AXE_RUN_OPTIONS });
-    if (selectedIndex != null) post({ type: 'select', index: selectedIndex });
+    post({ type: 'run', runId: run.id, code: run.code, css: run.css, theme, labels, props: blockProps, selectable, check, gallery: gallery ?? null, hash: hash ?? null, axeOptions: AXE_RUN_OPTIONS });
+    if (selectedId != null) post({ type: 'select', id: selectedId });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, run, hash]);
 
@@ -159,13 +204,24 @@ export function PreviewFrame(props: Props) {
   }, [checkId, ready]);
 
   useEffect(() => {
-    if (ready) post({ type: 'select', index: selectedIndex, scroll: false });
-  }, [selectedIndex, ready]);
+    if (ready) post({ type: 'select', id: selectedId });
+  }, [selectedId, ready]);
+
+  const labelsKey = JSON.stringify([labels, blockProps]);
+  useEffect(() => {
+    if (ready) post({ type: 'labels', labels, props: blockProps });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [labelsKey, ready]);
 
   useEffect(() => {
-    if (ready) post({ type: 'labels', labels });
+    if (ready) post({ type: 'mark', mark });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [labels.join('|'), ready]);
+  }, [mark?.top, mark?.left, mark?.width, mark?.height, mark?.kind, ready]);
+
+  useEffect(() => {
+    if (ready && editRequest) post({ type: 'edit', id: editRequest.id, prop: editRequest.prop });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editRequest?.nonce, ready]);
 
   useEffect(() => {
     if (ready) post({ type: 'mode', selectable });

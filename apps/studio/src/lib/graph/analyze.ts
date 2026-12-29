@@ -6,7 +6,7 @@
  * graph:start region and can be removed in the graph; the rest point to your code.
  */
 import { CATEGORIES } from '../connectors/catalog';
-import { pageFilePath } from '../page-model';
+import { flatBlocks, pageFilePath } from '../page-model';
 import { allPages, type Project } from '../project';
 import { parseRouteLines, routerFileTs } from '../setup/router';
 import { connectorsOf, modExt, srcPath, type Stack } from '../stack';
@@ -216,7 +216,7 @@ export function analyzeProject(p: Pick<Project, 'stack' | 'files' | 'page'> & Pa
   const pages = allPages({ page: p.page, pages: p.pages });
   for (const pg of pages) {
     const file = pageFilePath(stack, pg.name);
-    nodes.push({ id: `page:${pg.name}`, kind: 'page', label: pg.name, badge: 'page', detail: [`${pg.blocks.length} block${pg.blocks.length === 1 ? '' : 's'}`], file, line: lineOf(files[file] ?? '', 'canvas:start') });
+    nodes.push({ id: `page:${pg.name}`, kind: 'page', label: pg.name, badge: 'page', detail: [`${flatBlocks(pg.blocks).length} block${flatBlocks(pg.blocks).length === 1 ? '' : 's'}`], file, line: lineOf(files[file] ?? '', 'canvas:start') });
   }
   // Connectors.
   for (const c of connectors) nodes.push({ id: c.id, kind: 'connector', label: c.label, badge: c.provider, detail: [`${js ? c.getter : c.hook}() · ${c.file.replace('src/', '')}`], file: c.file, line: c.line });
@@ -243,7 +243,7 @@ export function analyzeProject(p: Pick<Project, 'stack' | 'files' | 'page'> & Pa
     }
 
   // Components.
-  const pageComponents = [...new Set(allPages({ page: p.page, pages: p.pages }).flatMap((pg) => pg.blocks.map((b) => b.component)))];
+  const pageComponents = [...new Set(allPages({ page: p.page, pages: p.pages }).flatMap((pg) => flatBlocks(pg.blocks).map((b) => b.component)))];
   for (const { name, file } of comps) {
     const src = files[file];
     const own = ownCode(src);
@@ -348,7 +348,7 @@ export function analyzeProject(p: Pick<Project, 'stack' | 'files' | 'page'> & Pa
   // Pages render their blocks.
   for (const pg of pages) {
     const pageFile = pageFilePath(stack, pg.name);
-    for (const c of new Set(pg.blocks.map((b) => b.component))) {
+    for (const c of new Set(flatBlocks(pg.blocks).map((b) => b.component))) {
       if (!comps.some((x) => x.name === c)) continue;
       addEdge({ kind: 'renders', source: `page:${pg.name}`, target: `comp:${c}`, label: 'renders', origin: 'page', file: pageFile, line: lineOf(files[pageFile] ?? '', new RegExp(`<${c}\\b|${c}\\(\\{`)) });
     }

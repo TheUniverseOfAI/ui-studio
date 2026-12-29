@@ -1,4 +1,5 @@
 /** The Graph view, full size with its palette and inspector, or as the right half of Split. */
+import { flatBlocks } from '../../lib/page-model';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ReactFlowProvider } from '@xyflow/react';
 import { componentFiles } from '../../lib/graph/analyze';
@@ -47,7 +48,7 @@ function GraphPanelInner({ project, graph, mode, selection, focus, preview, colo
   const [notice, setNotice] = useState<Notice | null>(null);
   const [dialog, setDialog] = useState<{ type: NewThing['type']; at: XY | null; error: string | null } | null>(null);
   const [fitNonce, setFitNonce] = useState(0);
-  const pageOrder = useMemo(() => [project.page, ...(project.pages ?? [])].flatMap((pg) => pg.blocks.map((b) => b.component)), [project.page, project.pages]);
+  const pageOrder = useMemo(() => [project.page, ...(project.pages ?? [])].flatMap((pg) => flatBlocks(pg.blocks).map((b) => b.component)), [project.page, project.pages]);
   const saved = project.graphPositions ?? EMPTY;
 
   // Good news fades after a few seconds; problems stay until you close them.

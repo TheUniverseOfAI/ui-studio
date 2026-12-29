@@ -16,6 +16,7 @@ export function App() {
   const route = useRoute();
   const theme = useUi((s) => s.theme);
   const project = useProjects((s) => (route.name === 'project' || route.name === 'pipeline' ? s.projects.find((p) => p.id === route.id) : undefined));
+  const hydrated = useProjects((s) => s.hydrated);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
@@ -25,6 +26,17 @@ export function App() {
     const titles: Record<string, string> = { projects: 'Projects', new: 'New project', blocks: 'Blocks', settings: 'Settings', later: 'Coming later', pipelines: 'Pipelines' };
     document.title = `${route.name === 'project' ? project?.name ?? 'Project' : route.name === 'pipeline' ? `${project?.name ?? 'Project'} pipeline` : titles[route.name]} · UI Studio`;
   }, [route, project?.name]);
+
+  if (!hydrated)
+    return (
+      <div className="gc app">
+        <main className="main" id="main">
+          <p className="page text-muted" role="status">
+            Opening your projects…
+          </p>
+        </main>
+      </div>
+    );
 
   if (route.name === 'project' || route.name === 'pipeline') {
     if (project) return route.name === 'pipeline' ? <PipelineEditor key={project.id} project={project} /> : <Workspace key={project.id} project={project} />;

@@ -12,6 +12,14 @@
   #us-hover { outline: 1px dashed #2747f5; outline-offset: -1px; }
   #us-overlay span, #us-hover span { position: absolute; top: 4px; left: 4px; font: 500 11px/18px Inter, system-ui, sans-serif; padding: 0 6px; border-radius: 999px; background: #2747f5; color: #fff; white-space: nowrap; }
   #us-hover span { background: rgba(39, 71, 245, 0.85); }
+  #us-mark { position: absolute; pointer-events: none; z-index: 2147483002; display: none; background: #2747f5; border-radius: 2px; }
+  #us-mark.box { background: rgba(39, 71, 245, 0.08); outline: 2px dashed #2747f5; outline-offset: -2px; border-radius: 6px; }
+  #us-ghost { position: absolute; pointer-events: none; z-index: 2147483003; display: none; font: 500 12px/24px Inter, system-ui, sans-serif; padding: 0 10px; border-radius: 999px; background: #2747f5; color: #fff; box-shadow: 0 6px 18px rgba(0,0,0,.18); white-space: nowrap; }
+  [data-us-empty] { display: flex; align-items: center; justify-content: center; min-height: 72px; min-width: 120px; border: 1px dashed rgba(120, 120, 130, .6); border-radius: 8px; color: rgba(110, 110, 120, 1); font: 500 12px/1.4 Inter, system-ui, sans-serif; }
+  [data-us-dragging] > * { opacity: .45; }
+  html[data-us-select] body { -webkit-user-select: none; user-select: none; }
+  html[data-us-select] [data-us-editing] { -webkit-user-select: text; user-select: text; }
+  [contenteditable][data-us-editing] { outline: 2px solid #f26b1d; outline-offset: 2px; border-radius: 2px; cursor: text; }
   #us-error { position: fixed; inset: auto 12px 12px 12px; z-index: 2147483001; display: none; max-height: 45%; overflow: auto; font: 12px/1.5 "JetBrains Mono", ui-monospace, monospace; background: #fff4f4; color: #8f1616; border: 1px solid #f0b8b8; border-radius: 10px; padding: 10px 12px; white-space: pre-wrap; box-shadow: 0 8px 24px rgba(0,0,0,.12); }
   [data-theme="dark"] #us-error { background: #2a1414; color: #ffb3b3; border-color: #5c2a2a; }
   #us-error b { font-family: Inter, system-ui, sans-serif; display: block; margin-bottom: 4px; }
@@ -22,6 +30,8 @@
 <div id="root"></div>
 <div id="us-overlay"><span></span></div>
 <div id="us-hover"><span></span></div>
+<div id="us-mark"></div>
+<div id="us-ghost"></div>
 <div id="us-error" role="alert"></div>
 <script>
 /*
@@ -37,8 +47,11 @@
   var roots = [];
   var containers = [];
   var runId = 0;
-  var labels = [];
+  var labels = {};
+  var textProps = {};
   var selected = null;
+  var editing = null;
+  var drag = null;
   var selectable = true;
   var axeLoading = null;
   var axeOptions = null;
@@ -180,8 +193,11 @@
     old.parentNode.replaceChild(fresh, old);
     document.getElementById('us-project-css').textContent = msg.css || '';
     setTheme(msg.theme);
-    labels = msg.labels || [];
+    labels = msg.labels || {};
+    textProps = msg.props || {};
     selectable = msg.selectable !== false;
+    editing = null;
+    markMode();
     window.__usGallery = msg.gallery || null;
     // The Canvas opens the preview at the page being edited.
     if (msg.hash != null && window.location.hash !== msg.hash) {
@@ -195,14 +211,35 @@
     if (msg.check) requestCheck(msg.axeOptions);
   }
 
+  function markMode() {
+    if (selectable) document.documentElement.setAttribute('data-us-select', '');
+    else document.documentElement.removeAttribute('data-us-select');
+  }
+
   function setTheme(theme) {
     document.documentElement.setAttribute('data-theme', theme === 'dark' ? 'dark' : 'light');
   }
 
-  // Layout: block rectangles for the Canvas, and the page height.
-  function blockEls() {
-    var root = document.getElementById('root');
-    return root ? Array.prototype.slice.call(root.children) : [];
+  // Layout: block boxes for the Canvas, and the page height. In the Canvas preview every block is
+  // wrapped in <div data-us-block="id" style="display: contents">, so its box is the box of what is inside.
+  function blockEl(id) {
+    if (id == null) return null;
+    var all = document.querySelectorAll('[data-us-block]');
+    for (var i = 0; i < all.length; i++) if (all[i].getAttribute('data-us-block') === id) return all[i];
+    return null;
+  }
+  function boxOf(el) {
+    var r;
+    if (getComputedStyle(el).display === 'contents') {
+      var range = document.createRange();
+      range.selectNodeContents(el);
+      r = range.getBoundingClientRect();
+    } else r = el.getBoundingClientRect();
+    return { top: Math.round(r.top + scrollY), left: Math.round(r.left + scrollX), width: Math.round(r.width), height: Math.round(r.height) };
+  }
+  function parentBlock(el) {
+    var p = el.parentElement ? el.parentElement.closest('[data-us-block]') : null;
+    return p ? p.getAttribute('data-us-block') : null;
   }
 
   function scheduleLayout() {
@@ -211,15 +248,17 @@
   }
 
   function sendLayout() {
-    var blocks = blockEls().map(function (el) {
-      var r = el.getBoundingClientRect();
-      return { top: Math.round(r.top + scrollY), left: Math.round(r.left + scrollX), width: Math.round(r.width), height: Math.round(r.height) };
+    var blocks = Array.prototype.map.call(document.querySelectorAll('[data-us-block]'), function (el) {
+      var b = boxOf(el);
+      b.id = el.getAttribute('data-us-block');
+      b.parent = parentBlock(el);
+      return b;
     });
     var height = Math.max(document.documentElement.scrollHeight, document.body.scrollHeight);
     var key = JSON.stringify([height, blocks]);
     if (key !== lastLayout) {
       lastLayout = key;
-      post({ type: 'layout', height: height, blocks: blocks });
+      post({ type: 'layout', height: height, width: document.documentElement.clientWidth, blocks: blocks });
     }
     drawBox('us-overlay', selected);
   }
@@ -235,47 +274,171 @@
   }
   window.addEventListener('resize', scheduleLayout);
 
-  function drawBox(id, index) {
+  function drawBox(id, blockId) {
     var box = document.getElementById(id);
-    var el = index == null ? null : blockEls()[index];
+    var el = blockEl(blockId);
     if (!el) { box.style.display = 'none'; return; }
-    var r = el.getBoundingClientRect();
+    var r = boxOf(el);
     box.style.display = 'block';
-    box.style.top = r.top + scrollY + 'px';
-    box.style.left = r.left + scrollX + 'px';
+    box.style.top = r.top + 'px';
+    box.style.left = r.left + 'px';
     box.style.width = r.width + 'px';
     box.style.height = Math.max(r.height, 4) + 'px';
-    box.firstChild.textContent = labels[index] || 'Block';
+    box.firstChild.textContent = labels[blockId] || 'Block';
   }
 
-  function indexOf(node) {
-    var els = blockEls();
-    while (node && node !== document.body) {
-      var i = els.indexOf(node);
-      if (i >= 0) return i;
-      node = node.parentNode;
-    }
-    return null;
+  function drawMark(m) {
+    var el = document.getElementById('us-mark');
+    if (!m) { el.style.display = 'none'; return; }
+    el.className = m.kind === 'box' ? 'box' : '';
+    el.style.display = 'block';
+    el.style.top = m.top + 'px';
+    el.style.left = m.left + 'px';
+    el.style.width = Math.max(2, m.width) + 'px';
+    el.style.height = Math.max(2, m.height) + 'px';
+  }
+
+  function blockAt(node) {
+    var el = node && node.nodeType === 1 ? node : node && node.parentElement;
+    var b = el && el.closest ? el.closest('[data-us-block]') : null;
+    return b ? b.getAttribute('data-us-block') : null;
+  }
+  function isInsideBlock(node, id) {
+    var el = blockEl(id);
+    return !!(el && node && el.contains(node));
+  }
+
+  function select(id) {
+    selected = id;
+    drawBox('us-overlay', id);
+    post({ type: 'select', id: id });
   }
 
   document.addEventListener('click', function (e) {
     var a = e.target && e.target.closest ? e.target.closest('a[href]') : null;
     if (a && /^(https?:|mailto:|tel:|\/)/.test(a.getAttribute('href'))) e.preventDefault();
-    if (!selectable) return;
-    var i = indexOf(e.target);
-    if (i != null) {
-      selected = i;
-      drawBox('us-overlay', i);
-      post({ type: 'select', index: i });
+    if (!selectable || editing) return;
+    if (drag && drag.moved) { e.preventDefault(); e.stopPropagation(); return; }
+    var id = blockAt(e.target);
+    if (id != null) {
+      // In Select mode a click picks the block; links and buttons only work in Try it mode.
+      e.preventDefault();
+      e.stopPropagation();
+      select(id);
     }
   }, true);
+  document.addEventListener('submit', function (e) { if (selectable) e.preventDefault(); }, true);
 
   document.addEventListener('mousemove', function (e) {
-    if (!selectable) return;
-    var i = indexOf(e.target);
-    drawBox('us-hover', i === selected ? null : i);
+    if (!selectable || drag) return;
+    var id = blockAt(e.target);
+    drawBox('us-hover', id === selected ? null : id);
   });
   document.addEventListener('mouseleave', function () { drawBox('us-hover', null); });
+
+  // Dragging a block on the page. The studio works out where it lands and sends the mark to draw.
+  document.addEventListener('pointerdown', function (e) {
+    if (!selectable || editing || e.button !== 0) return;
+    var id = blockAt(e.target);
+    if (id == null) return;
+    if (selected != null && isInsideBlock(e.target, selected)) id = selected;
+    drag = { id: id, x: e.clientX, y: e.clientY, moved: false, pointer: e.pointerId };
+  }, true);
+  document.addEventListener('pointermove', function (e) {
+    if (!drag || e.pointerId !== drag.pointer) return;
+    var dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (!drag.moved) {
+      if (dx * dx + dy * dy < 36) return;
+      drag.moved = true;
+      try { document.documentElement.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+      var el = blockEl(drag.id);
+      if (el) el.setAttribute('data-us-dragging', '');
+      drawBox('us-hover', null);
+      post({ type: 'drag', phase: 'start', id: drag.id, x: e.clientX + scrollX, y: e.clientY + scrollY });
+    }
+    e.preventDefault();
+    var g = document.getElementById('us-ghost');
+    g.textContent = 'Move ' + (labels[drag.id] || 'block');
+    g.style.display = 'block';
+    g.style.top = e.clientY + scrollY + 12 + 'px';
+    g.style.left = e.clientX + scrollX + 12 + 'px';
+    post({ type: 'drag', phase: 'move', id: drag.id, x: e.clientX + scrollX, y: e.clientY + scrollY });
+  }, true);
+  function endDrag(e, phase) {
+    if (!drag) return;
+    var d = drag;
+    if (d.moved) {
+      var el = blockEl(d.id);
+      if (el) el.removeAttribute('data-us-dragging');
+      document.getElementById('us-ghost').style.display = 'none';
+      drawMark(null);
+      post({ type: 'drag', phase: phase, id: d.id, x: e ? e.clientX + scrollX : 0, y: e ? e.clientY + scrollY : 0 });
+      // Swallow the click that follows the drag.
+      setTimeout(function () { if (drag === d) drag = null; }, 0);
+    } else drag = null;
+  }
+  document.addEventListener('pointerup', function (e) { if (drag && e.pointerId === drag.pointer) endDrag(e, 'end'); }, true);
+  document.addEventListener('pointercancel', function (e) { if (drag && e.pointerId === drag.pointer) endDrag(e, 'cancel'); }, true);
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && drag && drag.moved) { e.preventDefault(); endDrag(null, 'cancel'); }
+  }, true);
+  document.addEventListener('dragstart', function (e) { if (selectable) e.preventDefault(); }, true);
+
+  // Editing text in place: double-click text that is one of the block's text props.
+  function textTarget(node, id) {
+    var props = textProps[id] || {};
+    var stop = blockEl(id);
+    var el = node && node.nodeType === 1 ? node : node && node.parentElement;
+    while (el && el !== stop) {
+      if (el.closest('[data-us-block]') !== stop) return null;
+      var t = (el.textContent || '').trim();
+      if (t) for (var k in props) if (props[k].trim() === t) return { el: el, prop: k };
+      el = el.parentElement;
+    }
+    return null;
+  }
+  document.addEventListener('dblclick', function (e) {
+    if (!selectable || editing) return;
+    var id = blockAt(e.target);
+    if (id == null) return;
+    var hit = textTarget(e.target, id);
+    if (!hit) { post({ type: 'no-text', id: id }); return; }
+    e.preventDefault();
+    startEdit(id, hit.el, hit.prop);
+  }, true);
+  function startEdit(id, el, prop) {
+    if (selected !== id) select(id);
+    var before = el.textContent;
+    editing = { id: id, el: el, prop: prop, before: before };
+    el.setAttribute('data-us-editing', '');
+    try { el.contentEditable = 'plaintext-only'; } catch (err) { el.contentEditable = 'true'; }
+    if (el.contentEditable !== 'plaintext-only') el.contentEditable = 'true';
+    el.focus();
+    var range = document.createRange();
+    range.selectNodeContents(el);
+    var sel = getSelection();
+    sel.removeAllRanges();
+    sel.addRange(range);
+    drawBox('us-overlay', null);
+    post({ type: 'editing', id: id, prop: prop });
+  }
+  function finishEdit(save) {
+    if (!editing) return;
+    var ed = editing;
+    editing = null;
+    var value = ed.el.textContent.replace(/\s+/g, ' ').trim();
+    ed.el.removeAttribute('contenteditable');
+    ed.el.removeAttribute('data-us-editing');
+    if (!save || !value) ed.el.textContent = ed.before;
+    drawBox('us-overlay', selected);
+    post({ type: 'edit-text', id: ed.id, prop: ed.prop, value: save && value ? value : null });
+  }
+  document.addEventListener('keydown', function (e) {
+    if (!editing) return;
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); finishEdit(true); }
+    else if (e.key === 'Escape') { e.preventDefault(); finishEdit(false); }
+  }, true);
+  document.addEventListener('focusout', function (e) { if (editing && e.target === editing.el) finishEdit(true); }, true);
 
   // Accessibility: wait for the DOM to settle (data loading, effects), then run axe.
   // The studio page sends axe-core's code; a sandboxed frame cannot always fetch files itself (claude.ai's hosting refuses it).
@@ -329,11 +492,11 @@
     var hidden = [];
     loadAxe().then(function () {
       // Hide the studio's own overlays, so they do not change contrast or overlap results.
-      ['us-overlay', 'us-hover'].forEach(function (id) {
+      ['us-overlay', 'us-hover', 'us-mark', 'us-ghost'].forEach(function (id) {
         var el = document.getElementById(id);
         if (el.style.display !== 'none') { hidden.push([el, el.style.display]); el.style.display = 'none'; }
       });
-      return window.axe.run({ exclude: [['#us-overlay'], ['#us-hover'], ['#us-error']] }, axeOptions || {});
+      return window.axe.run({ exclude: [['#us-overlay'], ['#us-hover'], ['#us-mark'], ['#us-ghost'], ['#us-error'], ['[data-us-empty]']] }, axeOptions || {});
     }).then(function (results) {
       hidden.forEach(function (h) { h[0].style.display = h[1]; });
       hidden = [];
@@ -356,9 +519,11 @@
     if (msg.type === 'run' && M) run(msg);
     else if (msg.type === 'theme') { setTheme(msg.theme); if (msg.check) requestCheck(msg.axeOptions); }
     else if (msg.type === 'check') { runId = msg.runId || runId; requestCheck(msg.axeOptions); }
-    else if (msg.type === 'select') { selected = msg.index; drawBox('us-overlay', selected); var el = blockEls()[selected]; if (el && msg.scroll) el.scrollIntoView({ block: 'nearest' }); }
-    else if (msg.type === 'labels') { labels = msg.labels || []; drawBox('us-overlay', selected); }
-    else if (msg.type === 'mode') { selectable = !!msg.selectable; if (!selectable) { drawBox('us-hover', null); drawBox('us-overlay', null); } }
+    else if (msg.type === 'select') { selected = msg.id == null ? null : msg.id; if (!editing) drawBox('us-overlay', selected); }
+    else if (msg.type === 'labels') { labels = msg.labels || {}; textProps = msg.props || textProps; drawBox('us-overlay', selected); }
+    else if (msg.type === 'mode') { selectable = !!msg.selectable; markMode(); if (!selectable) { finishEdit(true); drawBox('us-hover', null); drawBox('us-overlay', null); drawMark(null); } else drawBox('us-overlay', selected); }
+    else if (msg.type === 'mark') drawMark(msg.mark);
+    else if (msg.type === 'edit') { var el = blockEl(msg.id); var hit = null; if (el) { var props = textProps[msg.id] || {}; var all = el.querySelectorAll('*'); for (var i = 0; i < all.length && !hit; i++) { if (all[i].closest('[data-us-block]') !== el) continue; var t = (all[i].textContent || '').trim(); if (t && props[msg.prop] && props[msg.prop].trim() === t) hit = all[i]; } } if (hit) startEdit(msg.id, hit, msg.prop); else post({ type: 'no-text', id: msg.id, prop: msg.prop }); }
   });
 
   // The runtime: the studio page fetches runtime/<target>.js and sends its text, because claude.ai's hosting

@@ -54,3 +54,5 @@ export function Logo({ size = 24 }: { size?: number }) {
     </svg>
   );
 }
+export const IconDownload = make(['M8 2.5v8', 'M4.5 7 8 10.5 11.5 7', 'M2.5 13.5h11']);
+export const IconUpload = make(['M8 10.5v-8', 'M4.5 6 8 2.5 11.5 6', 'M2.5 13.5h11']);

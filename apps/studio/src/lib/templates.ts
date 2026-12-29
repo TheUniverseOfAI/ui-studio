@@ -519,6 +519,7 @@ function apiMock(g: GenContext): string {
 }
 
 const BLOCK_CSS_MARK = '/* Page-type blocks';
+const LAYOUT_CSS_MARK = '/* Layout blocks';
 /** Rules that earlier versions wrote and a later one replaced, so they can be swapped in place. */
 const REPLACED_RULES: [string, string][] = [
   [
@@ -538,7 +539,13 @@ export function upgradeBlockCss(files: Files): Files {
   const at = starterCss.indexOf(BLOCK_CSS_MARK);
   if (at < 0) return files;
   let next = css;
-  if (!next.includes(BLOCK_CSS_MARK)) next = `${next.trimEnd()}\n\n${starterCss.slice(at).trim()}\n`;
+  // Each section of the starter styles from its mark to the next mark; missing ones are added at the end.
+  const marks = [BLOCK_CSS_MARK, LAYOUT_CSS_MARK].map((m) => starterCss.indexOf(m)).filter((i) => i >= 0);
+  marks.forEach((from, k) => {
+    const part = starterCss.slice(from, marks[k + 1] ?? starterCss.length).trim();
+    const mark = part.slice(0, part.indexOf('*/') + 2);
+    if (!next.includes(mark.slice(0, 20))) next = `${next.trimEnd()}\n\n${part}\n`;
+  });
   for (const [before, after] of REPLACED_RULES) if (next.includes(before)) next = next.replace(before, after);
   return next === css ? files : { ...files, 'src/styles.css': next };
 }

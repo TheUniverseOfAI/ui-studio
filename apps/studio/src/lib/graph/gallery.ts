@@ -5,7 +5,7 @@
  * component renders inside the real App, with its providers.
  */
 import { defaultProps } from '../blocks/registry';
-import { pageFilePath, type PageModel } from '../page-model';
+import { flatBlocks, pageFilePath, type PageModel } from '../page-model';
 import { compExt, type Stack } from '../stack';
 import { adaptCode } from '../to-js';
 import { componentFiles } from './analyze';
@@ -22,7 +22,7 @@ export function galleryFiles(files: Record<string, string>, stack: Stack, page: 
   const pagePath = pageFilePath(stack);
   const comps = componentFiles(files);
   const react = stack.type === 'react';
-  const propsFor = (name: string) => page.blocks.find((b) => b.component === name)?.props ?? defaultProps(name, stack);
+  const propsFor = (name: string) => flatBlocks(page.blocks).find((b) => b.component === name)?.props ?? defaultProps(name, stack);
   const imports = comps.map((c) => `import { ${c.name} } from '../blocks/${c.name}${react ? '' : '.js'}';`);
   let switcher: string;
   if (react) {
