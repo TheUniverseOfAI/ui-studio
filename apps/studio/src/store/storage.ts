@@ -5,6 +5,7 @@
  * and memory the last resort (some private modes and sandboxed frames).
  */
 import type { Project } from '../lib/project';
+import { isSealed, open, seal } from '../lib/vault';
 
 export type Backend = 'indexeddb' | 'localStorage' | 'memory';
 
@@ -197,4 +198,36 @@ export async function storageEstimate(): Promise<{ usage: number; quota: number;
   } catch {
     return null;
   }
+}
+
+/**
+ * The same storage with every record encrypted by the passcode lock's key.
+ * Records saved before the lock was turned on still read, and are encrypted
+ * the next time they are saved. A record the key cannot open is skipped,
+ * never deleted.
+ */
+export function sealedStorage(inner: ProjectStorage, key: CryptoKey): ProjectStorage {
+  const read = async (r: unknown): Promise<Project> => (isSealed(r) ? open<Project>(r, key) : (r as Project));
+  return {
+    backend: inner.backend,
+    async loadAll() {
+      const out: Project[] = [];
+      for (const r of await inner.loadAll()) {
+        try {
+          out.push(await read(r));
+        } catch {
+          // Not readable with this key: left as it is.
+        }
+      }
+      return out;
+    },
+    async get(id) {
+      const r = await inner.get(id);
+      return r ? read(r) : undefined;
+    },
+    async put(p) {
+      await inner.put((await seal(p, key)) as unknown as Project);
+    },
+    remove: (id) => inner.remove(id),
+  };
 }

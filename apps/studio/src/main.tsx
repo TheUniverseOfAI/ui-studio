@@ -6,9 +6,9 @@ import './styles/app.css';
 import { App } from './App';
 import { AppNotices } from './components/AppNotices';
 import { registerOffline } from './lib/offline';
-import { hydrate } from './store/projects';
+import { startStudio } from './store/lock';
 
-void hydrate();
+startStudio();
 registerOffline();
 
 createRoot(document.getElementById('root')!).render(

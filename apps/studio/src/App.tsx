@@ -9,7 +9,9 @@ import { Pipelines } from './screens/Pipelines';
 import { Projects } from './screens/Projects';
 import { Settings } from './screens/Settings';
 import { Workspace } from './screens/Workspace';
+import { useLock } from './store/lock';
 import { useProjects } from './store/projects';
+import { LockScreen } from './screens/LockScreen';
 import { useRoute } from './store/route';
 import { useUi } from './store/ui';
 
@@ -18,6 +20,7 @@ export function App() {
   const theme = useUi((s) => s.theme);
   const project = useProjects((s) => (route.name === 'project' || route.name === 'pipeline' ? s.projects.find((p) => p.id === route.id) : undefined));
   const hydrated = useProjects((s) => s.hydrated);
+  const locked = useLock((s) => s.locked);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
@@ -27,6 +30,8 @@ export function App() {
     const titles: Record<string, string> = { projects: 'Projects', new: 'New project', blocks: 'Blocks', settings: 'Settings', later: 'Coming later', pipelines: 'Pipelines', coverage: 'Coverage' };
     document.title = `${route.name === 'project' ? project?.name ?? 'Project' : route.name === 'pipeline' ? `${project?.name ?? 'Project'} pipeline` : titles[route.name]} · UI Studio`;
   }, [route, project?.name]);
+
+  if (locked) return <LockScreen />;
 
   if (!hydrated)
     return (

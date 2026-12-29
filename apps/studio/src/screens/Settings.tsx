@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import runtimeVersions from '../generated/runtime-versions.json';
 import { Dialog } from '../components/Dialog';
+import { LockSettings } from '../components/LockSettings';
 import { useProjects, useSaveStatus } from '../store/projects';
 import { askPersistent, storageEstimate } from '../store/storage';
 import { useUi } from '../store/ui';
@@ -39,7 +40,7 @@ export function Settings() {
           </h2>
           <p className="text-sm text-muted">
             {projects.length} project{projects.length === 1 ? ' is' : 's are'} saved in this browser only
-            {save.backend === 'indexeddb' ? ', in its IndexedDB storage' : save.backend === 'localStorage' ? ', in its localStorage' : save.backend === 'memory' ? ', and only until you close the tab, because this browser does not allow saving here' : ''}. Accounts and sync come with the backend. To keep a copy or move projects to another browser, use Export all on Projects and Import there.
+            {save.backend === 'indexeddb' ? ', in its IndexedDB storage' : save.backend === 'localStorage' ? ', in its localStorage' : save.backend === 'memory' ? ', and only until you close the tab, because this browser does not allow saving here' : ''}. Accounts and sync need a backend. To keep a copy or move projects to another browser, use Export all on Projects and Import there.
           </p>
           {est && (
             <p className="text-sm text-muted">
@@ -58,6 +59,7 @@ export function Settings() {
             </button>
           </div>
         </section>
+        <LockSettings />
         <section className="card p-5 grid gap-3" aria-labelledby="set-runtime">
           <h2 id="set-runtime" className="font-semibold">
             Preview runtimes

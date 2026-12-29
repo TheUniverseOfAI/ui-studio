@@ -1,4 +1,4 @@
-/** Projects live in this browser (localStorage). Accounts and sync come with the backend. */
+/** Projects live in this browser (IndexedDB), encrypted when the passcode lock is on. Accounts and sync come with a backend. */
 import { create } from 'zustand';
 import * as P from '../lib/project';
 import type { Project } from '../lib/project';
@@ -9,7 +9,7 @@ import { applyPipeline } from '../lib/pipeline/files';
 import { pipelineFor, type PipelineResult } from '../lib/pipeline/model';
 import type { Pipeline } from '../lib/pipeline/types';
 import { upgradeBlockCss } from '../lib/templates';
-import { memoryStorage, openStorage, type Backend, type ProjectStorage } from './storage';
+import { memoryStorage, openStorage, sealedStorage, type Backend, type ProjectStorage } from './storage';
 
 export interface UpdateOptions {
   /** Changes that are not edits (layout, view) skip the undo history. */
@@ -94,6 +94,8 @@ interface SaveStatus {
 export const useSaveStatus = create<SaveStatus>()(() => ({ state: 'loading', backend: null, message: null, at: null }));
 
 let storage: ProjectStorage | null = null;
+/** The storage without the lock's encryption, so the lock can be turned on and off. */
+let base: ProjectStorage | null = null;
 /** The last version of each project written to storage (or read from it), so only changed projects are saved. */
 const written = new Map<string, Project>();
 const timers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -111,7 +113,16 @@ function settle() {
   if (inFlight === 0 && timers.size === 0 && useSaveStatus.getState().state !== 'error') useSaveStatus.setState({ state: 'saved', at: Date.now(), message: null });
 }
 
+const pending = new Set<Promise<void>>();
+
 async function write(p: Project) {
+  if (!storage) return;
+  const job = writeNow(p);
+  pending.add(job);
+  await job.finally(() => pending.delete(job));
+}
+
+async function writeNow(p: Project) {
   if (!storage) return;
   inFlight++;
   useSaveStatus.setState({ state: 'saving' });
@@ -142,13 +153,28 @@ function schedule(p: Project) {
   );
 }
 
-/** Writes every change waiting for its short delay now (the tab is closing or hiding). */
-export function flushSaves() {
+/** Writes every change waiting for its short delay now (the tab is closing or hiding), and resolves once all writes are done. */
+export function flushSaves(): Promise<void> {
   for (const [id, t] of timers) {
     clearTimeout(t);
     timers.delete(id);
     const p = useProjects.getState().projects.find((x) => x.id === id);
     if (p) void write(p);
+  }
+  return Promise.all([...pending]).then(() => undefined);
+}
+
+/**
+ * Turns the lock's encryption on (a key) or off (null): from now on every
+ * save uses it, and every project is saved again so none stays the old way.
+ */
+export async function rekey(key: CryptoKey | null): Promise<void> {
+  if (!base) throw new Error('Projects are not open yet.');
+  await flushSaves();
+  storage = key ? sealedStorage(base, key) : base;
+  for (const p of useProjects.getState().projects) {
+    await storage.put(p);
+    written.set(p.id, p);
   }
 }
 
@@ -184,11 +210,13 @@ const upgrade = (p: Project): Project => {
  * Reads saved projects and starts saving changes. Projects added before it
  * finishes (tests do this) are kept. Runs once, on first import in a browser.
  */
-export async function hydrate(open: () => Promise<{ storage: ProjectStorage; projects: Project[] }> = openStorage): Promise<void> {
+export async function hydrate(open: () => Promise<{ storage: ProjectStorage; projects: Project[] }> = openStorage, key: CryptoKey | null = null): Promise<void> {
   try {
     const r = await open();
-    storage = r.storage;
-    const loaded = r.projects.filter((p) => p && typeof p.id === 'string' && p.files && p.page);
+    base = r.storage;
+    storage = key ? sealedStorage(r.storage, key) : r.storage;
+    const projects = key ? await storage.loadAll() : r.projects;
+    const loaded = projects.filter((p) => p && typeof p.id === 'string' && p.files && p.page);
     for (const p of loaded) written.set(p.id, p);
     const current = useProjects.getState().projects;
     const have = new Set(current.map((p) => p.id));
@@ -200,6 +228,7 @@ export async function hydrate(open: () => Promise<{ storage: ProjectStorage; pro
     track(useProjects.getState(), { ...useProjects.getState(), projects: [] });
   } catch (err) {
     storage = memoryStorage();
+    base = storage;
     useProjects.setState({ hydrated: true });
     useSaveStatus.setState({ state: 'error', backend: 'memory', message: describeError(err) });
     useProjects.subscribe(track);
