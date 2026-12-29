@@ -1,9 +1,12 @@
 /// <reference types="vitest/config" />
 import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { dirname, join, relative } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
+
+const here = dirname(fileURLToPath(import.meta.url));
 
 /** Files at least this big are kept the first time they are used instead of on the first visit. */
 const PRECACHE_LIMIT = 1_000_000;
@@ -31,13 +34,13 @@ function offline(): Plugin {
       const built = Object.values(bundle)
         .filter((f) => !f.fileName.endsWith('.map'))
         .map((f) => ({ name: f.fileName, size: f.type === 'chunk' ? f.code.length : typeof f.source === 'string' ? f.source.length : f.source.byteLength }));
-      const files = [...built, ...publicFiles(join(__dirname, 'public'))].filter((f) => f.name !== 'sw.js');
+      const files = [...built, ...publicFiles(join(here, 'public'))].filter((f) => f.name !== 'sw.js');
       const precache = ['index.html', ...files.filter((f) => f.size < PRECACHE_LIMIT && f.name !== 'index.html').map((f) => f.name)];
       const version = createHash('sha256')
         .update(files.map((f) => `${f.name}:${f.size}`).sort().join('\n'))
         .digest('hex')
         .slice(0, 12);
-      const source = readFileSync(join(__dirname, 'sw/sw.js'), 'utf8')
+      const source = readFileSync(join(here, 'sw/sw.js'), 'utf8')
         .replace("'__VERSION__'", JSON.stringify(version))
         .replace('__PRECACHE__', JSON.stringify(precache))
         .replace('__ASSETS__', JSON.stringify(files.map((f) => f.name)));

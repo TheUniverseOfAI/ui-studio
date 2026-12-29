@@ -14,6 +14,7 @@ import { notFoundSource, routerFileTs, routerSource, routesFileTs, routesSource 
 import { STYLES, styleCss } from './setup/styles';
 import { featuresOf, hasRouter, isTs, pmOf, styleOf, type Stack } from './stack';
 import { adaptFiles } from './to-js';
+import { securityFiles } from './setup/security';
 
 export type Files = Record<string, string>;
 
@@ -34,8 +35,8 @@ export function createProjectFiles(name: string, s: Stack): Files {
   files['.env.example'] = envExample(s);
   files['src/styles.css'] = `${tokensCss.trim()}\n\n${styleCss(styleOf(s))}\n\n${starterCss.trim()}\n`;
   Object.assign(files, connectorFiles(s));
+  Object.assign(files, securityFiles(s));
   if (g.react) {
-    files['vite.config.ts'] = lines("import { defineConfig } from 'vite';", "import react from '@vitejs/plugin-react';", '', 'export default defineConfig({ plugins: [react()] });', '');
     files[isTs(s) ? 'tsconfig.json' : 'jsconfig.json'] = isTs(s) ? tsconfig(s) : jsconfig(s);
     files['src/main.tsx'] = reactMain(g);
     files['src/App.tsx'] = reactApp(g);
@@ -160,6 +161,7 @@ function readme(name: string, g: GenContext): string {
     `- \`src/api/\` talks to your backend. \`mock.${g.mod}\` answers in the preview until you set \`USE_MOCKS\` to false in \`client.${g.mod}\`.`,
     conns.length > 0 && '- `src/connectors/` holds the outside services. Each one uses a stand-in until its keys are in `.env.local`.',
     '- `src/config/env` reads the `VITE_` settings. Only public client keys go there; secrets stay on your server.',
+    '- `security.config` holds the Content Security Policy and security headers. `build` adds the policy to `index.html` and writes `dist/_headers` (Netlify and Cloudflare Pages send it as real headers; on other hosts set the same headers in their config).',
     '',
     conns.length > 0 && '## Connectors',
     conns.length > 0 && '',

@@ -7,6 +7,14 @@ export const EDITOR_SHIMS = `
 declare module '*.css';
 declare module 'vite' {
   export function defineConfig<T>(config: T): T;
+  export function loadEnv(mode: string, envDir: string | false, prefixes?: string | string[]): Record<string, string>;
+  export interface Plugin {
+    name: string;
+    apply?: 'build' | 'serve';
+    configResolved?: (config: { mode: string; root: string; envDir: string | false }) => void;
+    transformIndexHtml?: () => { tag: string; attrs: Record<string, string | boolean | undefined>; injectTo: 'head' | 'head-prepend' | 'body' | 'body-prepend' }[];
+    generateBundle?: (this: { emitFile(file: { type: 'asset'; fileName: string; source: string }): string }) => void;
+  }
 }
 declare module '@vitejs/plugin-react' {
   export default function react(options?: unknown): unknown;
