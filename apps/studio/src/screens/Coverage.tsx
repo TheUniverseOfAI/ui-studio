@@ -7,8 +7,12 @@ import { pageType } from '../lib/setup/pages';
 const LABEL: Record<CoverageStatus, string> = { covered: 'Covered', partial: 'Partial', missing: 'Not yet' };
 const BADGE: Record<CoverageStatus, string> = { covered: 'badge-ok', partial: 'badge-warn', missing: 'badge-bad' };
 
-/** A ref's name: the library block's title, or the page type's with "page" after it. */
-const refName = (ref: string) => (ref.startsWith('page:') ? `${pageType(ref.slice(5))?.title ?? ref} page` : LIBRARY.find((b) => b.id === ref)?.title ?? ref);
+/** A ref's name: the library block's title, or the page type's, ending in "page". */
+const refName = (ref: string) => {
+  if (!ref.startsWith('page:')) return LIBRARY.find((b) => b.id === ref)?.title ?? ref;
+  const title = pageType(ref.slice(5))?.title ?? ref;
+  return /page$/i.test(title) ? title : `${title} page`;
+};
 
 /** The 80 kinds of web app screens and parts, and which blocks and page types cover each one. */
 export function Coverage() {

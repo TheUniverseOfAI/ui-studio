@@ -39,6 +39,11 @@ describe('kit templates', () => {
     }
   });
 
+  it('library ids are unique', () => {
+    const ids = LIBRARY.map((b) => b.id);
+    expect(ids.length).toBe(new Set(ids).size);
+  });
+
   it('React and JS share the same props and defaults, and the inspector lists them all', () => {
     for (const d of KIT) {
       const react = templateDefaults(tsxTemplate(d.component));
@@ -176,6 +181,67 @@ describe('kit blocks on a page', () => {
       click([...doc.querySelectorAll('.ui-bulkbar button')].find((b) => /Select all/.test(b.textContent!))!);
       await tick();
       expect(doc.querySelector('.ui-bulkbar')!.textContent).toContain('7 selected');
+      out.window.close();
+    });
+
+    it(`more controls work: ${name}`, async () => {
+      const p = insertSections(createProject('Kit', s), ['Wizard', 'Pagination', 'ThemePicker', 'DatePicker', 'Chart', 'DeleteAccount']).project;
+      const r = await esbuild.bundle(p.files, entryFile(s));
+      const out = await runInDom(r.code, r.css, runtimeTarget(s), 900);
+      expect(out.errors).toEqual([]);
+      const win = out.window as any;
+      const doc = win.document as Document;
+      const click = (el: Element) => (el as HTMLElement).click();
+      const type = (el: HTMLInputElement, v: string) => {
+        Object.getOwnPropertyDescriptor(win.HTMLInputElement.prototype, 'value')!.set!.call(el, v);
+        el.dispatchEvent(new win.Event('input', { bubbles: true }));
+      };
+      const tick = () => sleep(40);
+
+      // Multi-step form: Next with empty fields shows errors and stays on step 1; filled, it moves on.
+      const next = () => [...doc.querySelectorAll('.ui-wizard button[type="submit"]')][0] as HTMLButtonElement;
+      click(next());
+      await tick();
+      expect(doc.querySelectorAll('.ui-wizard .ui-field-error').length).toBe(2);
+      const inputs = doc.querySelectorAll<HTMLInputElement>('.ui-wizard input');
+      type(inputs[0], 'Maya');
+      type(inputs[1], 'maya@fernway.com');
+      await tick();
+      click(next());
+      await tick();
+      expect(doc.querySelector('.ui-wizard [aria-current="step"]')!.textContent).toContain('Your team');
+
+      // Pager: page 2 becomes current.
+      click(doc.querySelector('.ui-pagination [aria-label="Page 2"]')!);
+      await tick();
+      expect(doc.querySelector('.ui-pagination [aria-current="page"]')!.textContent).toBe('2');
+
+      // Display settings: more contrast marks the page.
+      click(doc.querySelector('.ui-prefs input[type="checkbox"]')!);
+      await tick();
+      expect(doc.documentElement.getAttribute('data-contrast')).toBe('more');
+
+      // Date picker: opens on a month grid, and picking a day fills the field.
+      click(doc.querySelector('.ui-date-button')!);
+      await tick();
+      expect((doc.querySelector('.ui-calendar') as HTMLElement).hidden).toBe(false);
+      click(doc.querySelector('.ui-day:not(.ui-day-out)')!);
+      await tick();
+      expect(doc.querySelector('.ui-date-button')!.textContent).not.toContain('Pick a date');
+
+      // Chart: an SVG with a summary, and the numbers behind a button.
+      expect(doc.querySelector('.ui-chart svg[role="img"]')!.getAttribute('aria-label')).toContain('Fri 27');
+      click(doc.querySelector('.ui-chart .ui-link-btn')!);
+      await tick();
+      expect((doc.querySelector('.ui-chart table') as HTMLElement).hidden).toBe(false);
+
+      // Close account: the button waits for the typed name.
+      const confirm = doc.querySelector<HTMLInputElement>('.ui-danger-zone input')!;
+      const close = doc.querySelector<HTMLButtonElement>('.ui-danger-zone button[type="submit"]')!;
+      expect(close.disabled).toBe(true);
+      type(confirm, 'fernway');
+      await tick();
+      expect(doc.querySelector<HTMLButtonElement>('.ui-danger-zone button[type="submit"]')!.disabled).toBe(false);
       out.window.close();
     });
   }

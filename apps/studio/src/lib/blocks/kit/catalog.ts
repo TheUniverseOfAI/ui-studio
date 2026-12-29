@@ -53,4 +53,39 @@ export const KIT: KitDef[] = [
   { component: 'DetailView', title: 'Record page', category: 'Records', description: 'Fields, status, history, edit and remove', data: ['orders'], props: [['heading', 'Record name']] },
   { component: 'EditRecord', title: 'Edit with draft and unsaved warning', category: 'Records', description: 'Tracks changes, keeps a draft, warns before leaving', props: [['heading', 'Heading'], ['draftKey', 'Draft name']] },
   { component: 'UndoList', title: 'Remove with undo', category: 'Records', description: 'Confirm, undo for a few seconds, restore later', props: [['heading', 'Heading'], ['items', 'Items (comma separated)'], ['seconds', 'Seconds to undo']] },
+
+  // P2: more controls, dates, progress and paging
+  { component: 'Slider', title: 'Slider', category: 'Controls', description: 'Pick a number on a range, value shown', props: [['label', 'Label'], ['min', 'Lowest'], ['max', 'Highest'], ['step', 'Step'], ['value', 'Start at'], ['unit', 'Unit ($ goes before)']] },
+  { component: 'Autocomplete', title: 'Autocomplete', category: 'Controls', description: 'Suggests matches as you type', props: [['label', 'Label'], ['options', 'Choices (comma separated)'], ['hint', 'Hint']] },
+  { component: 'NumberStepper', title: 'Number stepper', category: 'Controls', description: 'A number with minus and plus', props: [['label', 'Label'], ['min', 'Lowest'], ['max', 'Highest'], ['value', 'Start at']] },
+  { component: 'Rating', title: 'Star rating', category: 'Controls', description: 'One to five stars, keyboard friendly', props: [['label', 'Question'], ['value', 'Stars at start']] },
+  { component: 'DatePicker', title: 'Date picker', category: 'Controls', description: 'A month calendar with keyboard moves', props: [['label', 'Label'], ['value', 'Date (YYYY-MM-DD)'], ['min', 'Earliest date (YYYY-MM-DD)']] },
+  { component: 'DateRange', title: 'Date range', category: 'Controls', description: 'From and to, with quick ranges', props: [['label', 'Label'], ['presets', 'Quick ranges', yesNo]] },
+  { component: 'ProgressBar', title: 'Progress bar', category: 'Feedback', description: 'How far along, or still working', props: [['label', 'Label'], ['value', 'Value'], ['max', 'Out of'], ['mode', 'Kind', ['known:Known amount', 'unknown:Still working']]] },
+  { component: 'Pagination', title: 'Pager', category: 'Navigation', description: 'Page numbers and rows per page', props: [['total', 'Total rows'], ['perPage', 'Rows per page'], ['label', 'Label']] },
+  { component: 'CommandSearch', title: 'Search everything', category: 'Navigation', description: 'Ctrl+K search across pages, records and actions', props: [['label', 'Button'], ['items', 'Entries (name:/path|group; …)']] },
+
+  // P2: charts and activity
+  { component: 'Chart', title: 'Chart', category: 'Charts', description: 'Bar, line or donut, with the numbers as a table', props: [['title', 'Title'], ['kind', 'Kind', ['bar:Bars', 'line:Line', 'donut:Donut']], ['data', 'Data (label:number, …)'], ['unit', 'Unit ($ goes before)']] },
+  { component: 'Timeline', title: 'Timeline', category: 'Workflow', description: 'What happened and when, by day', props: [['heading', 'Heading'], ['events', 'Events (date|title|detail; …)']] },
+
+  // P2: forms and workflow
+  { component: 'Wizard', title: 'Multi-step form', category: 'Forms', description: 'Steps checked one by one, progress kept', props: [['title', 'Title'], ['submitLabel', 'Last button']] },
+  { component: 'DynamicForm', title: 'Form that follows your answers', category: 'Forms', description: 'Fields appear when an answer needs them', props: [['title', 'Title']] },
+  { component: 'ApprovalFlow', title: 'Approval steps', category: 'Workflow', description: 'Approve or send back, with history', props: [['item', 'What is asked'], ['stages', 'Stages (comma separated)']] },
+  { component: 'FileManager', title: 'File manager', category: 'Workflow', description: 'Drop files, watch uploads, remove', props: [['heading', 'Heading'], ['accept', 'File types'], ['maxMb', 'Largest file in MB']] },
+  { component: 'NotificationCenter', title: 'Notification center', category: 'Workflow', description: 'Unread, filters, mark read and email choices', props: [['heading', 'Heading']] },
+
+  // P2: account and admin
+  { component: 'MfaSetup', title: 'Two-step sign-in setup', category: 'Account', description: 'Authenticator key, code check, backup codes', props: [['app', 'App name']] },
+  { component: 'SecuritySettings', title: 'Security settings', category: 'Account', description: 'Password, two-step and signed-in devices', props: [['heading', 'Heading']] },
+  { component: 'Preferences', title: 'Preferences', category: 'Account', description: 'Time zone, date format, start page, emails', props: [['heading', 'Heading']] },
+  { component: 'ThemePicker', title: 'Display settings', category: 'Account', description: 'Light, dark or system, more contrast, text size', props: [['label', 'Label']] },
+  { component: 'LanguageSwitcher', title: 'Language switch', category: 'Account', description: 'Words, formats and right-to-left', props: [['languages', 'Languages (en, es, ar)']] },
+  { component: 'SessionTimeout', title: 'Session timeout', category: 'Account', description: 'Warns, then signs out after a quiet spell', props: [['minutes', 'Minutes without activity'], ['warnSeconds', 'Warn this many seconds before']] },
+  { component: 'SignOut', title: 'Sign out', category: 'Account', description: 'Clears the session and shows a signed-out page', props: [['label', 'Button'], ['keys', 'Saved keys to clear (comma separated)']] },
+  { component: 'DeleteAccount', title: 'Close account', category: 'Account', description: 'Type the name to confirm, with a grace period', props: [['account', 'Account name'], ['days', 'Days to change your mind']] },
+  { component: 'MemberList', title: 'Team members', category: 'Admin', description: 'Search, change roles, resend invites, remove', props: [['heading', 'Heading']] },
+  { component: 'RolesMatrix', title: 'Roles and permissions', category: 'Admin', description: 'A grid of what each role may do', props: [['heading', 'Heading'], ['roles', 'Roles (comma separated)'], ['permissions', 'Permissions (comma separated)']] },
+  { component: 'AuditLog', title: 'Audit log', category: 'Admin', description: 'Who did what and when, with CSV download', props: [['heading', 'Heading']] },
 ];
