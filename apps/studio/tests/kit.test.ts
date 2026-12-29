@@ -244,5 +244,56 @@ describe('kit blocks on a page', () => {
       expect(doc.querySelector<HTMLButtonElement>('.ui-danger-zone button[type="submit"]')!.disabled).toBe(false);
       out.window.close();
     });
+
+    it(`P3 controls work: ${name}`, async () => {
+      const p = insertSections(createProject('Kit', s), ['KanbanBoard', 'SortableList', 'CookieConsent', 'TreeView', 'TaskList']).project;
+      const r = await esbuild.bundle(p.files, entryFile(s));
+      const out = await runInDom(r.code, r.css, runtimeTarget(s), 900);
+      expect(out.errors).toEqual([]);
+      const win = out.window as any;
+      const doc = win.document as Document;
+      const click = (el: Element) => (el as HTMLElement).click();
+      const tick = () => sleep(40);
+
+      // Board: the arrow button moves a card to the next column.
+      const card = doc.querySelector('.ui-board-card')!;
+      const title = card.textContent!.trim().split('\n')[0];
+      const right = card.querySelectorAll('button')[1];
+      const to = right.getAttribute('aria-label')!.split(' to ').pop()!;
+      click(right);
+      await tick();
+      const target = [...doc.querySelectorAll('.ui-board-col')].find((c) => c.querySelector('h3')!.textContent!.includes(to))!;
+      expect(target.textContent).toContain(title.slice(0, 8));
+
+      // Sortable list: Move down swaps the first two and says so.
+      const first = doc.querySelector('.ui-sortable li')!.textContent!;
+      click(doc.querySelector('.ui-sortable li [aria-label$=" down"]')!);
+      await tick();
+      expect(doc.querySelectorAll('.ui-sortable li')[1].textContent).toBe(first);
+      expect(doc.querySelector('.ui-sortable')!.parentElement!.querySelector('[role="status"]')!.textContent).toContain('position 2');
+
+      // Cookie choices: Reject all closes the banner, with nothing turned on.
+      const reject = [...doc.querySelectorAll('.ui-cookies button')].find((b) => b.textContent === 'Reject all')!;
+      click(reject);
+      await tick();
+      expect(doc.querySelector('.ui-cookies button')).toBeNull();
+
+      // Tree: clicking a folder opens it.
+      const folder = doc.querySelector('.ui-tree [aria-expanded="false"]')!;
+      click(folder);
+      await tick();
+      expect(doc.querySelector('.ui-tree [aria-expanded="true"]')).not.toBeNull();
+
+      // Tasks: ticking a task marks it done, which takes it off the Open list and onto Done.
+      const box = doc.querySelector<HTMLInputElement>('.ui-tasks input[type="checkbox"]:not(:checked)')!;
+      const task = box.nextElementSibling!.textContent!;
+      click(box);
+      await tick();
+      expect(doc.querySelector('.ui-tasks')!.textContent).not.toContain(task);
+      click([...doc.querySelectorAll('.ui-seg-btn')].find((b) => b.textContent === 'Done')!);
+      await tick();
+      expect([...doc.querySelectorAll('.ui-task-done')].some((li) => li.textContent!.includes(task))).toBe(true);
+      out.window.close();
+    });
   }
 });
