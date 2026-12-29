@@ -615,7 +615,7 @@ export function Workspace({ project }: { project: Project }) {
           </button>
         </div>
         <div className="grow" />
-        <span className="text-xs text-muted hide-sm">View as</span>
+        <span className="text-xs text-muted hide-md">View as</span>
         <div className="seg" role="group" aria-label="Workspace view">
           {(['canvas', 'graph', 'split'] as const).map((v) => (
             <button key={v} type="button" aria-pressed={view === v} onClick={() => setView(v)}>
@@ -631,13 +631,14 @@ export function Workspace({ project }: { project: Project }) {
           <span className="dot" aria-hidden="true" />
           {build.building && !build.result ? 'Starting the bundler…' : build.building ? 'Building…' : buildFailed ? 'Build failed' : `Built in your browser · ${lastMs ?? 0} ms`}
         </span>
-        <button type="button" className="btn btn-outline hide-sm" onClick={() => go({ name: 'pipeline', id: project.id })}>
+        <button type="button" className="btn btn-outline hide-sm" aria-label="Pipeline" title="Pipeline" onClick={() => go({ name: 'pipeline', id: project.id })}>
           <IconPipeline />
-          Pipeline
+          <span className="hide-md">Pipeline</span>
         </button>
         <button
           type="button"
           className="btn btn-outline"
+          aria-label="Save as JSON"
           title="Saves the whole project (pages, blocks, code and settings) as one JSON file you can import later"
           onPointerEnter={() => void prepareDownloads()}
           onClick={() =>
@@ -647,7 +648,7 @@ export function Workspace({ project }: { project: Project }) {
           }
         >
           <IconDownload />
-          Save as JSON
+          <span className="hide-md">Save as JSON</span>
         </button>
         <button type="button" className={`btn ${dock.open && dock.tab === 'code' ? 'btn-primary' : 'btn-outline'}`} aria-pressed={dock.open && dock.tab === 'code'} onClick={() => setDock((d) => (d.open && d.tab === 'code' ? { ...d, open: false } : { ...d, open: true, tab: 'code' }))}>
           <IconCode />

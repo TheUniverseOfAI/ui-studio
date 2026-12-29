@@ -75,8 +75,8 @@ a { color: var(--gc-primary); }
 .install-note { flex-basis: 100%; }
 
 /* Workspace */
-.workspace { height: 100vh; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; overflow: hidden; }
-.ws-header { display: flex; align-items: center; gap: var(--sp-3); padding: 8px var(--sp-4); min-height: 56px; background: var(--gc-surface); border-bottom: 1px solid var(--gc-border); }
+.workspace { height: 100vh; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; grid-template-columns: minmax(0, 1fr); overflow: hidden; }
+.ws-header { min-width: 0; display: flex; align-items: center; gap: var(--sp-3); padding: 8px var(--sp-4); min-height: 56px; background: var(--gc-surface); border-bottom: 1px solid var(--gc-border); }
 .ws-title { background: none; border: 0; padding: 0; font: inherit; font-weight: 600; color: var(--gc-text); cursor: text; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 360px; }
 .ws-title:hover { text-decoration: underline dotted; }
 .ws-title:focus-visible { outline: none; box-shadow: var(--gc-ring); border-radius: 4px; }
@@ -369,3 +369,10 @@ li:hover > .row-actions, li:focus-within > .row-actions, .layer-row:hover > .row
 .sync-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; justify-content: space-between; margin: 0 auto 8px; max-width: 980px; padding: 8px 12px; border-radius: var(--r-md); border: 1px solid color-mix(in srgb, var(--gc-warn) 45%, var(--gc-border)); background: color-mix(in srgb, var(--gc-warn) 10%, var(--gc-surface)); }
 .notice { margin: 0 0 12px; padding: 8px 12px; border-radius: var(--r-md); border: 1px solid var(--gc-border); background: var(--gc-surface); }
 .notice-bad { border-color: color-mix(in srgb, var(--gc-bad) 45%, var(--gc-border)); background: color-mix(in srgb, var(--gc-bad) 8%, var(--gc-surface)); color: var(--gc-bad); }
+
+/* A crowded header keeps every button: labels give way to icons first. */
+.ws-header > .btn, .ws-header > .seg, .ws-header > .badge { flex-shrink: 0; }
+@media (max-width: 1560px) { .hide-md { display: none; } .ws-header { gap: var(--sp-2); } }
+/* The selection bar stays in view under the stage tools while you scroll the page. */
+.sel-bar { position: sticky; top: 56px; z-index: 3; }
+.stage-split .sel-bar { top: 96px; }

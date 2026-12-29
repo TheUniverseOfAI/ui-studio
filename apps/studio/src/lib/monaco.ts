@@ -87,3 +87,12 @@ export function languageFor(path: string): string {
 
 export const typescriptVersion = ts.typescriptVersion;
 export { monaco };
+
+/**
+ * Checks every file again. Monaco checks a file when it changes, not when a
+ * file it imports appears, so after opening a project (many files at once) a
+ * file can keep errors about imports that now exist.
+ */
+export function recheckAll() {
+  for (const d of [ts.typescriptDefaults, ts.javascriptDefaults]) d.setCompilerOptions({ ...d.getCompilerOptions() });
+}

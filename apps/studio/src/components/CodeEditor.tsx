@@ -105,11 +105,15 @@ export function CodeEditor({ projectId, files, path, theme, reveal, onChange, on
   useEffect(() => {
     if (!mod) return;
     const { monaco } = mod;
+    let created = 0;
     for (const [p, content] of Object.entries(files)) {
       if (!editable(p)) continue;
       const uri = uriFor(mod, p);
       const model = monaco.editor.getModel(uri);
-      if (!model) monaco.editor.createModel(content, mod.languageFor(p), uri);
+      if (!model) {
+        monaco.editor.createModel(content, mod.languageFor(p), uri);
+        created++;
+      }
       else if (model.getValue() !== content && !timers.current.has(p)) {
         applying.current = true;
         // Replace only the part that changed, so the cursor and scroll stay where they were when the Canvas or the graph edits the file.
@@ -128,10 +132,16 @@ export function CodeEditor({ projectId, files, path, theme, reveal, onChange, on
         applying.current = false;
       }
     }
+    let removed = 0;
     for (const model of monaco.editor.getModels()) {
       const p = model.uri.path.slice(1);
-      if (model.uri.scheme === 'file' && !p.startsWith('node_modules') && !(p in files)) model.dispose();
+      if (model.uri.scheme === 'file' && !p.startsWith('node_modules') && !(p in files)) {
+        model.dispose();
+        removed++;
+      }
     }
+    // New or removed files change what other files can import: check them all again.
+    if (created || removed) mod.recheckAll();
   }, [mod, files]);
 
   // Dispose all models when the project changes or the editor goes away.
