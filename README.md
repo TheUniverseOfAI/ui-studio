@@ -1,0 +1,66 @@
+# UI Studio
+
+Build pure JavaScript and React projects in the browser: drag blocks onto a live page, edit the code, and see the preview and accessibility results update in light and dark.
+
+This is milestone 3 of the UI Studio plan: the Canvas from milestone 1, the Graph and Split views from milestone 2, and the Pipeline editor. Everything runs in the browser; there is no backend yet, so nothing is pushed to GitHub or deployed.
+
+## What works
+
+- **Projects:** create, open, rename, duplicate and delete projects, saved in this browser (localStorage). A sample project shows the full flow.
+- **New project:** pure JavaScript or React 19, 18 or 17; state (Zustand or Context for React; a small built-in store, Zustand vanilla or none for JS); data fetching (TanStack Query on fetch or Axios, fetch, Axios); forms (React Hook Form with Zod or controlled inputs; native validation or Zod for JS). Every package is pinned to an exact version per React version (React 17 gets Zustand 4.5 and TanStack Query 4).
+- **Workspace, Canvas view:** layers, a blocks palette, a live page you drop blocks onto, an inspector for props, Light, Dark or Both themes, and select or try-it modes.
+- **Graph view:** the project as nodes (page, components, form events, API calls, stores, routes and the HTTP client) on React Flow. Every node and wire is read from the code. Component and page nodes show a live preview, rendered inside the project's own App and providers. Drag from a node to another to wire it: component to store (reads it), component to API call (loads or calls it, as a TanStack query or mutation, a small hook, or a plain call, by stack), API call to store or route (runs after it succeeds), page to component (puts the block on the page). Add stores, API calls and routes from the palette; they are written as files. Wires the graph writes live between `graph:start` and `graph:end` at the top of the component, so removing a wire puts the file back exactly as it was; wires in your own code are shown and point to the line.
+- **Split view:** the Canvas and the graph side by side. Selecting a block selects its node and scrolls to it, and selecting a component node selects its block on the page.
+- **View as:** Canvas, Graph or Split, remembered per project; New project asks which to open with.
+- **Code drawer:** Monaco with TypeScript checking (React's real types), one model per file, and two-way sync: Canvas changes rewrite only the `canvas:start`/`canvas:end` region of the page file, and edits there flow back into the Canvas.
+- **Live preview:** the project is bundled in the browser with esbuild-wasm (Sucrase fallback where WebAssembly is blocked) and runs in a sandboxed iframe on a prebuilt runtime with the project's exact React and library versions.
+- **Blocks:** Home page (top bar, hero, feature cards that load data, footer), Contact form, and Email and password sign-in, each generated for every stack variant (60 in total).
+- **Pipeline editor:** each project's build and deploy pipeline as a graph (Pipelines in the side menu, or Pipeline in a project's header). Stages are GitHub Actions jobs and lines between them are `needs:`. Add stages from the palette (drag or Add), draw lines to set the order, delete a line with Delete, swap neighbouring stages, rename job ids, and switch stages on and off; a stage that is off is left out and the stages after it wait for what it waited for. The default follows the plan: install and cache, lint and types, unit tests, SonarQube (off), Playwright (off), build, preview deploy per pull request, staging, approval, and release to production.
+- **Generated workflow:** `.github/workflows/ui-studio.yml` updates live from the graph and matches the project: ESLint and tsc for React (ESLint only for pure JavaScript), Vitest, Vite build, npm, pnpm or Yarn, Node 24, 22 or 20. SonarQube (Cloud or your own server, with the quality gate and coverage from the unit tests) and Playwright (browsers, screenshots in light and dark, axe scans) produce correct jobs when switched on. Deploys use S3 and CloudFront with GitHub's OIDC token (no AWS keys in GitHub); the approval is a GitHub environment with required reviewers; production keeps earlier releases, and a second workflow puts one back with one click. A third removes a pull request's preview when it closes. The editor also writes ESLint, Playwright and SonarQube config, Terraform for the AWS pieces in `infra/`, the scripts and pinned dev packages in `package.json`, and `docs/pipeline-setup.md` with the steps to do on GitHub. Generated workflows you edit by hand are kept until you replace them.
+- **Checks:** axe-core runs in the preview after every change, per theme, with WCAG 2.2 AA rules; results, build errors, runtime errors and type errors show in the bottom panel.
+
+## Layout
+
+```
+packages/tokens            Design tokens and component CSS for the mixed look (shared style package)
+packages/preview-runtime   Builds one module registry per preview target (react17, react18, react19, js)
+apps/studio                The UI Studio app (React 19, TypeScript, Vite)
+  src/lib/stack.ts         Project types and stack choices
+  src/lib/pinning.ts       Version pinning per React version
+  src/lib/templates.ts     Starter files for a new project
+  src/lib/blocks/          The blocks library and its code generators
+  src/lib/page-model.ts    The Canvas page model and the page file sync
+  src/lib/graph/           The project graph: read from code (analyze), wiring that writes code, layout, node previews
+  src/workspace/graph/     The Graph and Split views (React Flow 13)
+  src/lib/pipeline/        The pipeline model, validation, workflow writer and the files it adds
+  src/pipeline/            The Pipeline editor's canvas, palette, inspector and code view
+  src/lib/bundler/         esbuild-wasm and Sucrase bundlers over in-memory files
+  src/lib/checks/a11y.ts   The accessibility check runner
+  public/preview.html      The sandboxed preview harness
+  tests/                   Vitest tests
+```
+
+## Live site
+
+The `main` branch is built and published to GitHub Pages by `.github/workflows/pages.yml`: https://theuniverseofai.github.io/ui-studio/
+
+The workflow builds with `VITE_BASE=/ui-studio/`; local builds keep the relative base `./`, so `dist` also works from any folder.
+
+## Run it
+
+```sh
+npm install        # .npmrc sets legacy-peer-deps, needed for the side-by-side React aliases
+npm run dev        # builds the preview runtimes, then starts Vite
+npm test           # all tests
+npm run build      # type-check and build apps/studio/dist
+```
+
+## Tests
+
+- `pinning.test.ts`: exact versions per React version, and the preview runtime built from the same versions.
+- `bundler.test.ts`: both bundlers; every block in all 60 stack variants bundles and renders in a DOM without errors; the done-when flow (React 18, Zustand, TanStack Query, sign-in inserted, code changed, validation, sign-in).
+- `checks.test.ts`: axe-core finds real problems, the starter blocks pass in both themes, theme merging, stale results dropped.
+- `page-model.test.ts`: Canvas and code stay in sync, and your own code outside the region is kept.
+- `typecheck.test.ts`: every React variant type-checks with the real packages, and is clean with the editor's declarations.
+- `pipeline.test.ts`: graph operations (add, remove, connect, loops refused, swap, rename), validation, the workflow for every stack and package manager, SonarQube and Playwright slots, environments, approval, rollback and preview cleanup; every generated workflow is parsed and checked against GitHub's workflow schema (tests/fixtures), and with actionlint and hclfmt when they are installed.
+- `graph.test.ts`: the graph read from code in all 60 stack variants; wiring round trips (the wired code builds, renders and type-checks, and removing the wires restores the file byte for byte); wired success steps really save to the store and navigate; code edits inside and outside the region update the graph; every component renders alone for node previews; layout.

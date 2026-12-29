@@ -1,0 +1,26 @@
+{
+  "name": "@ui-studio/preview-runtime",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Prebuilt module registries for the sandboxed live preview, one per React version, plus one for pure JavaScript projects.",
+  "type": "module",
+  "scripts": { "build": "node build.mjs" },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "react17": "npm:react@17.0.2",
+    "react-dom17": "npm:react-dom@17.0.2",
+    "react18": "npm:react@18.3.1",
+    "react-dom18": "npm:react-dom@18.3.1",
+    "react19": "npm:react@19.3.1",
+    "react-dom19": "npm:react-dom@19.3.1",
+    "zustand4": "npm:zustand@4.5.7",
+    "zustand5": "npm:zustand@5.1.1",
+    "tanstack-query4": "npm:@tanstack/react-query@4.44.0",
+    "tanstack-query5": "npm:@tanstack/react-query@5.108.10",
+    "axios": "1.23.0",
+    "react-hook-form": "7.94.0",
+    "@hookform/resolvers": "7.0.29",
+    "zod": "4.6.7",
+    "use-sync-external-store": "1.7.0"
+  }
+}

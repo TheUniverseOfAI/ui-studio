@@ -1,0 +1,402 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Project preview</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<style id="us-harness">
+  #us-overlay, #us-hover { position: absolute; pointer-events: none; z-index: 2147483000; display: none; border-radius: 4px; }
+  #us-overlay { outline: 2px solid #2747f5; outline-offset: -2px; background: rgba(39, 71, 245, 0.04); }
+  #us-hover { outline: 1px dashed #2747f5; outline-offset: -1px; }
+  #us-overlay span, #us-hover span { position: absolute; top: 4px; left: 4px; font: 500 11px/18px Inter, system-ui, sans-serif; padding: 0 6px; border-radius: 999px; background: #2747f5; color: #fff; white-space: nowrap; }
+  #us-hover span { background: rgba(39, 71, 245, 0.85); }
+  #us-error { position: fixed; inset: auto 12px 12px 12px; z-index: 2147483001; display: none; max-height: 45%; overflow: auto; font: 12px/1.5 "JetBrains Mono", ui-monospace, monospace; background: #fff4f4; color: #8f1616; border: 1px solid #f0b8b8; border-radius: 10px; padding: 10px 12px; white-space: pre-wrap; box-shadow: 0 8px 24px rgba(0,0,0,.12); }
+  [data-theme="dark"] #us-error { background: #2a1414; color: #ffb3b3; border-color: #5c2a2a; }
+  #us-error b { font-family: Inter, system-ui, sans-serif; display: block; margin-bottom: 4px; }
+</style>
+<style id="us-project-css"></style>
+</head>
+<body>
+<div id="root"></div>
+<div id="us-overlay"><span></span></div>
+<div id="us-hover"><span></span></div>
+<div id="us-error" role="alert"></div>
+<script>
+/*
+ * UI Studio preview harness. Runs inside a sandboxed iframe with no access to
+ * the studio page. It loads one prebuilt module registry (the project's React
+ * version, or plain JS), runs bundled project code sent by postMessage, and
+ * reports layout, errors and axe-core results back to the studio.
+ */
+(function () {
+  'use strict';
+  var target = (location.hash || '#react19').slice(1).replace(/[^a-z0-9]/g, '');
+  var M = null;
+  var roots = [];
+  var containers = [];
+  var runId = 0;
+  var labels = [];
+  var selected = null;
+  var selectable = true;
+  var axeLoading = null;
+  var axeOptions = null;
+  var checkWanted = false;
+  var checkTimer = null;
+  var checkDeadline = 0;
+  var layoutTimer = null;
+  var lastLayout = '';
+
+  function post(msg) {
+    try { parent.postMessage(Object.assign({ __uiStudio: true }, msg), '*'); } catch (e) { /* ignore */ }
+  }
+
+  function text(value) {
+    if (value instanceof Error) return value.message;
+    if (typeof value === 'string') return value;
+    try { return JSON.stringify(value); } catch (e) { return String(value); }
+  }
+
+  function showError(title, detail) {
+    var box = document.getElementById('us-error');
+    box.textContent = '';
+    var b = document.createElement('b');
+    b.textContent = title;
+    box.appendChild(b);
+    box.appendChild(document.createTextNode(detail || ''));
+    box.style.display = 'block';
+  }
+
+  function clearError() {
+    document.getElementById('us-error').style.display = 'none';
+  }
+
+  function reportError(err, kind) {
+    var message = err && err.message ? err.message : text(err);
+    var stack = err && err.stack ? String(err.stack).split('\n').slice(0, 6).join('\n') : '';
+    showError(kind === 'missing-module' ? 'A package is missing from the preview' : 'Your code threw an error', message);
+    post({ type: 'error', runId: runId, kind: kind || 'runtime', message: message, stack: stack });
+  }
+
+  window.addEventListener('error', function (e) {
+    if (e.error || e.message) reportError(e.error || new Error(e.message), e.error && e.error.usMissing ? 'missing-module' : 'runtime');
+  });
+  window.addEventListener('unhandledrejection', function (e) {
+    reportError(e.reason instanceof Error ? e.reason : new Error(text(e.reason)));
+  });
+
+  ['log', 'info', 'warn', 'error'].forEach(function (level) {
+    var original = console[level].bind(console);
+    console[level] = function () {
+      original.apply(null, arguments);
+      var parts = [];
+      for (var i = 0; i < arguments.length; i++) parts.push(text(arguments[i]));
+      var line = parts.join(' ').replace(/%[sdoOc]/g, '').slice(0, 2000);
+      post({ type: 'console', runId: runId, level: level, text: line });
+    };
+  });
+
+  // Track React roots so a new build replaces the old tree cleanly.
+  function patchReactDom() {
+    var client = M['react-dom/client'];
+    if (client && client.createRoot) {
+      var create = client.createRoot;
+      var wrappedCreate = function (container, options) {
+        var root = create(container, options);
+        roots.push(root);
+        return root;
+      };
+      var c = Object.assign({}, client, { createRoot: wrappedCreate });
+      if (client.default && client.default.createRoot) c.default = Object.assign({}, client.default, { createRoot: wrappedCreate });
+      M['react-dom/client'] = c;
+    }
+    var dom = M['react-dom'];
+    if (dom && dom.render) {
+      var render = dom.render;
+      var wrappedRender = function (element, container, cb) {
+        containers.push(container);
+        return render(element, container, cb);
+      };
+      var d = Object.assign({}, dom, { render: wrappedRender });
+      if (dom.default && dom.default.render) d.default = Object.assign({}, dom.default, { render: wrappedRender });
+      M['react-dom'] = d;
+    }
+  }
+
+  function unmountAll() {
+    roots.splice(0).forEach(function (r) { try { r.unmount(); } catch (e) { /* ignore */ } });
+    var dom = M && M['react-dom'];
+    containers.splice(0).forEach(function (c) { try { dom.unmountComponentAtNode(c); } catch (e) { /* ignore */ } });
+  }
+
+  window.__usRequire = function (spec) {
+    var mod = M && M[spec];
+    if (!mod) {
+      var err = new Error('The package "' + spec + '" is not in the ' + target + ' preview yet. Milestone 1 previews React, Zustand, TanStack Query, Axios, React Hook Form and Zod.');
+      err.usMissing = true;
+      throw err;
+    }
+    return mod;
+  };
+
+  /** Runs a script from text, the way the project code runs: inline first, Function if inline scripts are blocked. */
+  function injectScript(code, name) {
+    window.__usInjected = false;
+    var el = document.createElement('script');
+    el.textContent = 'window.__usInjected = true;\n' + code + '\n//# sourceURL=' + name;
+    document.head.appendChild(el);
+    el.remove();
+    if (!window.__usInjected) new Function(code)();
+  }
+
+  function execute(code) {
+    window.__usStarted = false;
+    var el = document.createElement('script');
+    el.textContent = 'window.__usStarted = true;\n' + code + '\n//# sourceURL=ui-studio-project.js';
+    document.body.appendChild(el);
+    el.remove();
+    if (!window.__usStarted) {
+      // If the page blocks injected scripts, try Function; if that is blocked too, say so.
+      try {
+        new Function(code)();
+      } catch (err) {
+        if (err && /Content Security Policy|unsafe-eval|EvalError/i.test(String(err))) {
+          reportError(new Error('This browser blocked the preview from running code.'));
+        } else {
+          reportError(err, err && err.usMissing ? 'missing-module' : 'runtime');
+        }
+      }
+    }
+  }
+
+  function run(msg) {
+    runId = msg.runId;
+    clearError();
+    unmountAll();
+    var old = document.getElementById('root');
+    var fresh = document.createElement('div');
+    fresh.id = 'root';
+    old.parentNode.replaceChild(fresh, old);
+    document.getElementById('us-project-css').textContent = msg.css || '';
+    setTheme(msg.theme);
+    labels = msg.labels || [];
+    selectable = msg.selectable !== false;
+    window.__usGallery = msg.gallery || null;
+    var started = performance.now();
+    execute(msg.code);
+    post({ type: 'rendered', runId: runId, ms: Math.round(performance.now() - started) });
+    observe();
+    scheduleLayout();
+    if (msg.check) requestCheck(msg.axeOptions);
+  }
+
+  function setTheme(theme) {
+    document.documentElement.setAttribute('data-theme', theme === 'dark' ? 'dark' : 'light');
+  }
+
+  // Layout: block rectangles for the Canvas, and the page height.
+  function blockEls() {
+    var root = document.getElementById('root');
+    return root ? Array.prototype.slice.call(root.children) : [];
+  }
+
+  function scheduleLayout() {
+    clearTimeout(layoutTimer);
+    layoutTimer = setTimeout(sendLayout, 60);
+  }
+
+  function sendLayout() {
+    var blocks = blockEls().map(function (el) {
+      var r = el.getBoundingClientRect();
+      return { top: Math.round(r.top + scrollY), left: Math.round(r.left + scrollX), width: Math.round(r.width), height: Math.round(r.height) };
+    });
+    var height = Math.max(document.documentElement.scrollHeight, document.body.scrollHeight);
+    var key = JSON.stringify([height, blocks]);
+    if (key !== lastLayout) {
+      lastLayout = key;
+      post({ type: 'layout', height: height, blocks: blocks });
+    }
+    drawBox('us-overlay', selected);
+  }
+
+  var observer = null;
+  function observe() {
+    if (observer) observer.disconnect();
+    observer = new MutationObserver(function () {
+      scheduleLayout();
+      if (checkWanted) armCheck();
+    });
+    observer.observe(document.getElementById('root'), { subtree: true, childList: true, attributes: true, characterData: true });
+  }
+  window.addEventListener('resize', scheduleLayout);
+
+  function drawBox(id, index) {
+    var box = document.getElementById(id);
+    var el = index == null ? null : blockEls()[index];
+    if (!el) { box.style.display = 'none'; return; }
+    var r = el.getBoundingClientRect();
+    box.style.display = 'block';
+    box.style.top = r.top + scrollY + 'px';
+    box.style.left = r.left + scrollX + 'px';
+    box.style.width = r.width + 'px';
+    box.style.height = Math.max(r.height, 4) + 'px';
+    box.firstChild.textContent = labels[index] || 'Block';
+  }
+
+  function indexOf(node) {
+    var els = blockEls();
+    while (node && node !== document.body) {
+      var i = els.indexOf(node);
+      if (i >= 0) return i;
+      node = node.parentNode;
+    }
+    return null;
+  }
+
+  document.addEventListener('click', function (e) {
+    var a = e.target && e.target.closest ? e.target.closest('a[href]') : null;
+    if (a && /^(https?:|mailto:|tel:|\/)/.test(a.getAttribute('href'))) e.preventDefault();
+    if (!selectable) return;
+    var i = indexOf(e.target);
+    if (i != null) {
+      selected = i;
+      drawBox('us-overlay', i);
+      post({ type: 'select', index: i });
+    }
+  }, true);
+
+  document.addEventListener('mousemove', function (e) {
+    if (!selectable) return;
+    var i = indexOf(e.target);
+    drawBox('us-hover', i === selected ? null : i);
+  });
+  document.addEventListener('mouseleave', function () { drawBox('us-hover', null); });
+
+  // Accessibility: wait for the DOM to settle (data loading, effects), then run axe.
+  // The studio page sends axe-core's code; a sandboxed frame cannot always fetch files itself (claude.ai's hosting refuses it).
+  var axeResolve = null;
+  function loadAxe() {
+    if (window.axe) return Promise.resolve();
+    if (!axeLoading) {
+      axeLoading = new Promise(function (resolve, reject) {
+        axeResolve = { resolve: resolve, reject: reject };
+        post({ type: 'need-axe' });
+        // Hosts that serve the frame's own files (local dev) still work if the studio does not answer.
+        setTimeout(function () {
+          if (window.axe || !axeResolve) return;
+          var s = document.createElement('script');
+          s.src = 'axe.min.js';
+          s.onload = function () { if (axeResolve) { axeResolve.resolve(); axeResolve = null; } };
+          s.onerror = function () { if (axeResolve) { axeLoading = null; axeResolve.reject(new Error('Could not load axe-core.')); axeResolve = null; } };
+          document.head.appendChild(s);
+        }, 6000);
+      });
+    }
+    return axeLoading;
+  }
+
+  function gotAxe(code) {
+    if (!axeResolve) return;
+    var r = axeResolve;
+    axeResolve = null;
+    if (!window.axe) injectScript(code, 'axe.min.js');
+    if (window.axe) r.resolve();
+    else { axeLoading = null; r.reject(new Error('Could not start axe-core.')); }
+  }
+
+  function requestCheck(options) {
+    axeOptions = options || axeOptions;
+    checkWanted = true;
+    checkDeadline = Date.now() + 3000;
+    armCheck();
+  }
+
+  function armCheck() {
+    clearTimeout(checkTimer);
+    var wait = Math.max(0, Math.min(500, checkDeadline - Date.now()));
+    checkTimer = setTimeout(runCheck, wait);
+  }
+
+  function runCheck() {
+    checkWanted = false;
+    var forRun = runId;
+    var theme = document.documentElement.getAttribute('data-theme');
+    var hidden = [];
+    loadAxe().then(function () {
+      // Hide the studio's own overlays, so they do not change contrast or overlap results.
+      ['us-overlay', 'us-hover'].forEach(function (id) {
+        var el = document.getElementById(id);
+        if (el.style.display !== 'none') { hidden.push([el, el.style.display]); el.style.display = 'none'; }
+      });
+      return window.axe.run({ exclude: [['#us-overlay'], ['#us-hover'], ['#us-error']] }, axeOptions || {});
+    }).then(function (results) {
+      hidden.forEach(function (h) { h[0].style.display = h[1]; });
+      hidden = [];
+      var slim = function (rules) {
+        return rules.map(function (r) {
+          return { id: r.id, impact: r.impact, help: r.help, description: r.description, helpUrl: r.helpUrl, tags: r.tags, nodes: r.nodes.slice(0, 20).map(function (n) { return { target: n.target, html: n.html, failureSummary: n.failureSummary }; }) };
+        });
+      };
+      post({ type: 'axe', runId: forRun, theme: theme, results: { violations: slim(results.violations), incomplete: slim(results.incomplete), passes: slim(results.passes) } });
+    }).catch(function (err) {
+      hidden.forEach(function (h) { h[0].style.display = h[1]; });
+      post({ type: 'axe-error', runId: forRun, theme: theme, message: text(err) });
+    });
+  }
+
+  window.addEventListener('message', function (e) {
+    if (e.source !== parent) return;
+    var msg = e.data || {};
+    if (!msg.__uiStudio) return;
+    if (msg.type === 'run' && M) run(msg);
+    else if (msg.type === 'theme') { setTheme(msg.theme); if (msg.check) requestCheck(msg.axeOptions); }
+    else if (msg.type === 'check') { runId = msg.runId || runId; requestCheck(msg.axeOptions); }
+    else if (msg.type === 'select') { selected = msg.index; drawBox('us-overlay', selected); var el = blockEls()[selected]; if (el && msg.scroll) el.scrollIntoView({ block: 'nearest' }); }
+    else if (msg.type === 'labels') { labels = msg.labels || []; drawBox('us-overlay', selected); }
+    else if (msg.type === 'mode') { selectable = !!msg.selectable; if (!selectable) { drawBox('us-hover', null); drawBox('us-overlay', null); } }
+  });
+
+  // The runtime: the studio page fetches runtime/<target>.js and sends its text, because claude.ai's hosting
+  // refuses file requests from a sandboxed frame. Where nothing arrives (plain hosting), load it by URL.
+  var runtimeStarted = false;
+  function runtimeFailed(detail) {
+    showError('The preview runtime did not load', detail || ('runtime/' + target + '.js'));
+    post({ type: 'error', runId: 0, kind: 'runtime', message: 'The preview runtime for ' + target + ' did not load.' + (detail ? ' ' + detail : '') });
+  }
+  function runtimeReady() {
+    M = window.__US_MODULES;
+    if (!M) { runtimeFailed('The runtime file ran but did not set up its modules.'); return; }
+    patchReactDom();
+    post({ type: 'ready', target: target, versions: (window.__US_RUNTIME || {}).versions || {} });
+  }
+  function startRuntime(code) {
+    if (runtimeStarted) return;
+    runtimeStarted = true;
+    try { injectScript(code, 'runtime/' + target + '.js'); } catch (err) { runtimeFailed(text(err)); return; }
+    runtimeReady();
+  }
+  function loadRuntimeByUrl() {
+    if (runtimeStarted) return;
+    runtimeStarted = true;
+    var script = document.createElement('script');
+    script.src = 'runtime/' + target + '.js';
+    script.onload = runtimeReady;
+    script.onerror = function () { runtimeFailed(); };
+    document.head.appendChild(script);
+  }
+  window.addEventListener('message', function (e) {
+    if (e.source !== parent) return;
+    var msg = e.data || {};
+    if (!msg.__uiStudio) return;
+    if (msg.type === 'runtime' && msg.target === target && typeof msg.code === 'string') startRuntime(msg.code);
+    else if (msg.type === 'runtime-error' && msg.target === target && !runtimeStarted) { runtimeStarted = true; runtimeFailed(msg.message); }
+    else if (msg.type === 'axe-code' && typeof msg.code === 'string') gotAxe(msg.code);
+    else if (msg.type === 'axe-code-error' && axeResolve) { var r = axeResolve; axeResolve = null; axeLoading = null; r.reject(new Error(msg.message || 'Could not load axe-core.')); }
+  });
+  post({ type: 'boot', target: target });
+  setTimeout(loadRuntimeByUrl, 8000);
+})();
+</script>
+</body>
+</html>

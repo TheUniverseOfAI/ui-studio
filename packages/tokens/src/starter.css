@@ -1,0 +1,47 @@
+/* Starter styles for generated projects: plain CSS on the UI Studio tokens.
+   Every class starts with ui- so it never clashes with your own. */
+html, body { margin: 0; }
+body { font-family: var(--font-sans); font-size: var(--text-base); line-height: 1.5; color: var(--gc-text); background: var(--gc-bg); -webkit-font-smoothing: antialiased; }
+*, *::before, *::after { box-sizing: border-box; }
+h1, h2, h3, p { margin: 0; }
+a { color: var(--gc-primary); }
+.ui-container { max-width: 1040px; margin: 0 auto; padding: 0 var(--sp-6); }
+.ui-section { padding: var(--sp-8) 0 var(--sp-12); }
+.ui-section-title { font-size: var(--text-2xl); letter-spacing: -0.01em; }
+.ui-btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-2); min-height: 40px; padding: 0 var(--sp-5); border-radius: var(--r-md); border: 1px solid transparent; font: inherit; font-size: var(--text-sm); font-weight: 500; cursor: pointer; text-decoration: none; }
+.ui-btn:focus-visible, .ui-input:focus-visible { outline: none; box-shadow: var(--gc-ring); }
+.ui-btn:disabled { opacity: 0.6; cursor: not-allowed; }
+.ui-btn-primary { background: var(--gc-primary); color: var(--gc-on-primary); }
+.ui-btn-primary:hover:not(:disabled) { background: var(--gc-primary-hover); }
+.ui-btn-outline { background: var(--gc-surface); color: var(--gc-text); border-color: var(--gc-border-strong); }
+.ui-btn-block { width: 100%; }
+.ui-topbar { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-4); height: 60px; padding: 0 var(--sp-6); background: var(--gc-surface); border-bottom: 1px solid var(--gc-border); }
+.ui-topbar-brand { font-weight: 700; font-size: var(--text-lg); color: var(--gc-text); text-decoration: none; }
+.ui-topbar-nav { display: flex; gap: var(--sp-5); list-style: none; margin: 0; padding: 0; }
+.ui-topbar-nav a { color: var(--gc-muted); text-decoration: none; font-size: var(--text-sm); font-weight: 500; }
+.ui-topbar-nav a:hover { color: var(--gc-text); }
+.ui-hero { text-align: center; padding: var(--sp-16) var(--sp-6); }
+.ui-hero h1 { font-size: var(--text-4xl); line-height: 1.1; letter-spacing: -0.02em; }
+.ui-hero p { margin-top: var(--sp-3); color: var(--gc-muted); font-size: var(--text-lg); }
+.ui-hero-actions { display: flex; gap: var(--sp-3); justify-content: center; margin-top: var(--sp-6); flex-wrap: wrap; }
+.ui-hero-left { text-align: left; } .ui-hero-left .ui-hero-actions { justify-content: flex-start; }
+.ui-features { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: var(--sp-4); margin-top: var(--sp-5); }
+.ui-card { background: var(--gc-surface); border: 1px solid var(--gc-border); border-radius: var(--r-lg); padding: var(--sp-5); }
+.ui-card h3 { font-size: var(--text-base); }
+.ui-card p { color: var(--gc-muted); font-size: var(--text-sm); margin-top: var(--sp-1); }
+.ui-footer { border-top: 1px solid var(--gc-border); padding: var(--sp-6); color: var(--gc-muted); font-size: var(--text-sm); display: flex; justify-content: space-between; gap: var(--sp-4); flex-wrap: wrap; }
+.ui-form-wrap { display: flex; justify-content: center; padding: var(--sp-10) var(--sp-6); }
+.ui-form { width: 100%; max-width: 400px; background: var(--gc-surface); border: 1px solid var(--gc-border); border-radius: var(--r-lg); padding: var(--sp-6); display: grid; gap: var(--sp-4); }
+.ui-form-wide { max-width: 520px; }
+.ui-form h2 { font-size: var(--text-xl); }
+.ui-form-lead { color: var(--gc-muted); font-size: var(--text-sm); margin-top: calc(var(--sp-2) * -1); }
+.ui-field { display: grid; gap: 6px; }
+.ui-field label { font-size: var(--text-sm); font-weight: 500; color: var(--gc-text-2); }
+.ui-input { width: 100%; min-height: 40px; padding: 0 var(--sp-3); border-radius: var(--r-md); border: 1px solid var(--gc-border-strong); background: var(--gc-bg); color: var(--gc-text); font: inherit; font-size: var(--text-sm); }
+textarea.ui-input { padding: var(--sp-2) var(--sp-3); min-height: 110px; resize: vertical; }
+.ui-input[aria-invalid="true"] { border-color: var(--gc-bad); }
+.ui-error { color: var(--gc-bad); font-size: var(--text-xs); }
+.ui-success { color: var(--gc-ok); font-size: var(--text-sm); }
+.ui-alert { padding: var(--sp-3); border-radius: var(--r-md); font-size: var(--text-sm); background: color-mix(in srgb, var(--gc-bad) 12%, transparent); color: var(--gc-bad); }
+.ui-alert-ok { background: color-mix(in srgb, var(--gc-ok) 12%, transparent); color: var(--gc-ok); }
+.ui-form-links { display: flex; justify-content: center; gap: var(--sp-2); font-size: var(--text-sm); color: var(--gc-muted); }
