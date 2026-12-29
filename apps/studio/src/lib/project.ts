@@ -2,7 +2,7 @@
 import { SECTIONS, defaultProps, sectionFiles } from './blocks/registry';
 import { pageFilePath, pageNameOf, parsePageFile, reconcile, updatePageFile, type BlockInstance, type PageModel, emptyPage } from './page-model';
 import { featuresOf, hasRouter, modExt, srcPath, type Stack, type WorkspaceView } from './stack';
-import { createProjectFiles, type Files } from './templates';
+import { createProjectFiles, upgradeBlockCss, type Files } from './templates';
 import { addRouteEntry, addRouteLine, routerFileTs, routesFileTs, setSignedIn } from './setup/router';
 import { PAGE_PROPS, pageType, type PageType } from './setup/pages';
 import type { Pipeline } from './pipeline/types';
@@ -133,7 +133,9 @@ export function insertSections(p: Project, components: string[], index?: number,
   const blocks = [...page.blocks];
   blocks.splice(Math.max(0, Math.min(index ?? blocks.length, blocks.length)), 0, ...added);
   const files: Files = Object.assign({}, ...components.map((c) => sectionFiles(c, p.stack)));
-  return { project: withPage(p, { ...page, blocks }, files), ids: added.map((b) => b.id) };
+  // Blocks bring their styles: projects made before those styles existed get them now.
+  const project = withPage({ ...p, files: upgradeBlockCss(p.files) }, { ...page, blocks }, files);
+  return { project, ids: added.map((b) => b.id) };
 }
 
 export function removeBlock(p: Project, id: string): Project {

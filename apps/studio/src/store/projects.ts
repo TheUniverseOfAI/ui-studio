@@ -9,6 +9,7 @@ import type { GraphEdge } from '../lib/graph/types';
 import { applyPipeline } from '../lib/pipeline/files';
 import { pipelineFor, type PipelineResult } from '../lib/pipeline/model';
 import type { Pipeline } from '../lib/pipeline/types';
+import { upgradeBlockCss } from '../lib/templates';
 
 /** localStorage can be missing or throw (private modes, sandboxed frames); fall back to memory. */
 const memory = new Map<string, string>();
@@ -103,7 +104,17 @@ export const useProjects = create<ProjectsState>()(
       remove: (id) => set((s) => ({ projects: s.projects.filter((p) => p.id !== id) })),
       clear: () => set({ projects: [] }),
     }),
-    { name: 'ui-studio:projects:v1', storage: createJSONStorage(() => safeStorage), version: 1 },
+    {
+      name: 'ui-studio:projects:v1',
+      storage: createJSONStorage(() => safeStorage),
+      version: 2,
+      // Version 2: projects made before the page-type block styles get them in src/styles.css.
+      migrate: (persisted, version) => {
+        const state = persisted as { projects?: Project[] };
+        if (version < 2 && Array.isArray(state?.projects)) state.projects = state.projects.map((p) => ({ ...p, files: upgradeBlockCss(p.files) }));
+        return state as ProjectsState;
+      },
+    },
   ),
 );
 

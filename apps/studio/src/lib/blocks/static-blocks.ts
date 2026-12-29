@@ -157,7 +157,7 @@ export const STATIC_BLOCKS: StaticBlock[] = [
     title: 'Page header',
     doc: 'A page title with a line of help and one action, for app pages like the dashboard.',
     props: [text('trail', 'Breadcrumbs (comma separated)', 'Home, Dashboard'), text('heading', 'Heading', 'Dashboard'), text('text', 'Text', 'How your store is doing this week.'), text('buttonLabel', 'Button', 'New order')],
-    root: ['header', { class: 'ui-page-header' }, ['div', { class: 'ui-container' }, ['nav', { 'aria-label': 'Breadcrumb' }, ['ol', { class: 'ui-crumbs' }, { each: '$trail', as: 'crumb', node: ['li', {}, '@crumb'] }]], ['div', { class: 'ui-page-header-row' }, ['div', {}, ['h1', {}, '$heading'], ['p', {}, '$text']], ['a', { class: 'ui-btn ui-btn-primary', href: 'link:new' }, '$buttonLabel']]]],
+    root: ['div', { class: 'ui-page-header' }, ['div', { class: 'ui-container' }, ['nav', { 'aria-label': 'Breadcrumb' }, ['ol', { class: 'ui-crumbs' }, { each: '$trail', as: 'crumb', node: ['li', {}, '@crumb'] }]], ['div', { class: 'ui-page-header-row' }, ['div', {}, ['h1', {}, '$heading'], ['p', {}, '$text']], ['a', { class: 'ui-btn ui-btn-primary', href: 'link:new' }, '$buttonLabel']]]],
   },
   {
     component: 'DetailCard',

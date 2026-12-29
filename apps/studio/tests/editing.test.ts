@@ -154,3 +154,28 @@ describe('pages', () => {
     expect(typecheck(p.files, false)).toEqual([]);
   });
 });
+
+describe('block styles in older projects', () => {
+  it('adds the page-type block styles when a block goes into a project made before them, and swaps rules that changed', async () => {
+    const { upgradeBlockCss } = await import('../src/lib/templates');
+    const fresh = createProject('Acme', defaultSetup('react', '19'));
+    const css = fresh.files['src/styles.css'];
+    const at = css.indexOf('/* Page-type blocks');
+    expect(at).toBeGreaterThan(0);
+    // A project from before milestone 4: no block styles at all.
+    const old: Project = { ...fresh, files: { ...fresh.files, 'src/styles.css': css.slice(0, at).trimEnd() + '\n' } };
+    const added = insertSections(old, ['Faq']).project.files['src/styles.css'];
+    expect(added).toContain('.ui-faq-item summary { cursor: pointer; font-weight: 600; min-height: 44px;');
+    expect(added.trimEnd()).toBe(css.trimEnd());
+    // A milestone 4 project with the first FAQ rules: they are swapped in place, and the rest is kept.
+    const before =
+      '.ui-faq-item { background: var(--gc-surface); border: 1px solid var(--gc-border); border-radius: var(--r-md); padding: var(--sp-3) var(--sp-4); }\n.ui-faq-item summary { cursor: pointer; font-weight: 600; }\n.ui-faq-item p { margin-top: var(--sp-2); color: var(--gc-muted); font-size: var(--text-sm); }';
+    const firstM4 = css.replace(/\.ui-faq-item \{[\s\S]*?(?=\.ui-quote blockquote)/, before + '\n') + '\n.mine { color: red; }\n';
+    const swapped = upgradeBlockCss({ 'src/styles.css': firstM4 })['src/styles.css'];
+    expect(swapped).not.toContain('padding: var(--sp-3) var(--sp-4); }\n.ui-faq-item summary { cursor: pointer; font-weight: 600; }');
+    expect(swapped).toContain('min-height: 44px');
+    expect(swapped).toContain('.mine { color: red; }');
+    // Up to date already: nothing changes.
+    expect(upgradeBlockCss(fresh.files)).toBe(fresh.files);
+  });
+});

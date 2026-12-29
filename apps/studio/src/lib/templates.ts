@@ -518,3 +518,27 @@ function apiMock(g: GenContext): string {
   );
 }
 
+const BLOCK_CSS_MARK = '/* Page-type blocks';
+/** Rules that earlier versions wrote and a later one replaced, so they can be swapped in place. */
+const REPLACED_RULES: [string, string][] = [
+  [
+    ".ui-faq-item { background: var(--gc-surface); border: 1px solid var(--gc-border); border-radius: var(--r-md); padding: var(--sp-3) var(--sp-4); }\n.ui-faq-item summary { cursor: pointer; font-weight: 600; }\n.ui-faq-item p { margin-top: var(--sp-2); color: var(--gc-muted); font-size: var(--text-sm); }",
+    starterCss.slice(starterCss.indexOf('.ui-faq-item {'), starterCss.indexOf('.ui-quote blockquote')).trim(),
+  ],
+];
+
+/**
+ * Brings the block styles in src/styles.css up to date. Projects made before a
+ * block's styles existed get them added at the end, and rules an earlier
+ * version wrote are swapped for the current ones. Other CSS is left as it is.
+ */
+export function upgradeBlockCss(files: Files): Files {
+  const css = files['src/styles.css'];
+  if (css === undefined) return files;
+  const at = starterCss.indexOf(BLOCK_CSS_MARK);
+  if (at < 0) return files;
+  let next = css;
+  if (!next.includes(BLOCK_CSS_MARK)) next = `${next.trimEnd()}\n\n${starterCss.slice(at).trim()}\n`;
+  for (const [before, after] of REPLACED_RULES) if (next.includes(before)) next = next.replace(before, after);
+  return next === css ? files : { ...files, 'src/styles.css': next };
+}

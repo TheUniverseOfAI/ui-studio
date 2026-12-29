@@ -62,9 +62,10 @@ textarea.ui-input { padding: var(--sp-2) var(--sp-3); min-height: 110px; resize:
 .ui-plan-price { color: var(--gc-muted); font-size: var(--text-sm); }
 .ui-plan-price strong { color: var(--gc-text); font-size: var(--text-2xl); }
 .ui-faq { display: grid; gap: var(--sp-2); }
-.ui-faq-item { background: var(--gc-surface); border: 1px solid var(--gc-border); border-radius: var(--r-md); padding: var(--sp-3) var(--sp-4); }
-.ui-faq-item summary { cursor: pointer; font-weight: 600; }
-.ui-faq-item p { margin-top: var(--sp-2); color: var(--gc-muted); font-size: var(--text-sm); }
+.ui-faq-item { background: var(--gc-surface); border: 1px solid var(--gc-border); border-radius: var(--r-md); padding: 0 var(--sp-4); }
+.ui-faq-item summary { cursor: pointer; font-weight: 600; min-height: 44px; padding: var(--sp-3) 0; line-height: 1.5; }
+.ui-faq-item summary:focus-visible { outline: none; box-shadow: var(--gc-ring); border-radius: var(--r-sm); }
+.ui-faq-item p { padding-bottom: var(--sp-3); color: var(--gc-muted); font-size: var(--text-sm); }
 .ui-quote blockquote { margin: 0; font-size: var(--text-base); color: var(--gc-text); }
 .ui-quote figcaption { display: grid; margin-top: var(--sp-3); font-size: var(--text-sm); color: var(--gc-muted); }
 .ui-cta { text-align: center; display: grid; gap: var(--sp-3); justify-items: center; padding: var(--sp-10) var(--sp-6); border-radius: var(--r-xl); background: color-mix(in srgb, var(--gc-primary) 10%, var(--gc-surface)); border: 1px solid var(--gc-border); }
@@ -105,6 +106,7 @@ textarea.ui-input { padding: var(--sp-2) var(--sp-3); min-height: 110px; resize:
 .ui-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: var(--sp-4); margin: 0; }
 .ui-kpi dt { color: var(--gc-muted); font-size: var(--text-sm); }
 .ui-kpi dd { margin: var(--sp-1) 0 0; font-size: var(--text-2xl); font-weight: 700; }
+.ui-kpi .ui-kpi-change { font-size: var(--text-sm); font-weight: 400; color: var(--gc-muted); }
 .ui-table-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-4); flex-wrap: wrap; margin-bottom: var(--sp-4); }
 .ui-table-head .ui-input { max-width: 260px; }
 .ui-table { width: 100%; border-collapse: collapse; font-size: var(--text-sm); background: var(--gc-surface); border: 1px solid var(--gc-border); border-radius: var(--r-md); }
