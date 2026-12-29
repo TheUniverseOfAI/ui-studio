@@ -133,7 +133,7 @@ export function writeRegion(source: string, component: string, regionLines: stri
   // 2. Imports: drop the graph's own lines, then add back what is still needed and not imported by you.
   const before = readImports(lines.join('\n'));
   const previouslyGraph = new Set<string>();
-  for (const imp of before) if (imp.graph) imp.bindings.forEach((b) => previouslyGraph.add(`${imp.spec}\u0000${b.imported}`));
+  for (const imp of before) if (imp.graph) imp.bindings.forEach((b) => previouslyGraph.add(`${imp.spec}\u0000${b.imported === 'default' ? `default:${b.local}` : b.imported}`));
   const drop = new Set<number>();
   for (const imp of before) if (imp.graph) for (let i = imp.start; i <= imp.end; i++) drop.add(i);
   lines = lines.filter((_, i) => !drop.has(i));
@@ -142,13 +142,23 @@ export function writeRegion(source: string, component: string, regionLines: stri
   const imported = new Set(ownImports.flatMap((imp) => imp.bindings.filter((b) => !b.typeOnly).map((b) => b.local)));
 
   const want = new Map<string, Set<string>>();
-  for (const [spec, names] of needs) for (const n of names) if (!imported.has(n)) (want.get(spec) ?? want.set(spec, new Set()).get(spec)!).add(n);
+  // "default:useSWR" asks for a default import named useSWR.
+  const localOf = (n: string) => (n.startsWith('default:') ? n.slice(8) : n);
+  for (const [spec, names] of needs) for (const n of names) if (!imported.has(localOf(n))) (want.get(spec) ?? want.set(spec, new Set()).get(spec)!).add(n);
   // Keep a name the graph imported earlier if your own code now uses it, so removing a wire never breaks your code.
   for (const key of previouslyGraph) {
     const [spec, name] = key.split('\u0000');
-    if (!imported.has(name) && usesName(own.replace(/^import .*$/gm, ''), name)) (want.get(spec) ?? want.set(spec, new Set()).get(spec)!).add(name);
+    if (!imported.has(localOf(name)) && usesName(own.replace(/^import .*$/gm, ''), localOf(name))) (want.get(spec) ?? want.set(spec, new Set()).get(spec)!).add(name);
   }
-  const added = [...want].filter(([, names]) => names.size).map(([spec, names]) => `import { ${[...names].sort().join(', ')} } from '${spec}'; ${GRAPH_IMPORT_MARK}`);
+  const added = [...want]
+    .filter(([, names]) => names.size)
+    .map(([spec, names]) => {
+      const all = [...names];
+      const def = all.find((n) => n.startsWith('default:'));
+      const named = all.filter((n) => !n.startsWith('default:')).sort();
+      const parts = [def ? def.slice(8) : '', named.length ? `{ ${named.join(', ')} }` : ''].filter(Boolean).join(', ');
+      return `import ${parts} from '${spec}'; ${GRAPH_IMPORT_MARK}`;
+    });
   if (added.length) {
     let last = -1;
     readImports(lines.join('\n')).forEach((imp) => (last = imp.end));

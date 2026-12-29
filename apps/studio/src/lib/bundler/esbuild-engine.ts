@@ -1,7 +1,7 @@
 /** Bundles the project with esbuild compiled to WebAssembly, entirely in the browser. */
 import * as esbuild from 'esbuild-wasm';
 import type { Bundler, Diagnostic } from './types';
-import { isBare, loaderFor, normalize, packageName, resolveRelative, wrapCjs } from './vfs';
+import { isBare, loaderFor, normalize, packageName, previewSource, resolveRelative, wrapCjs } from './vfs';
 
 let ready: Promise<void> | null = null;
 
@@ -51,7 +51,7 @@ export function createEsbuildBundler(wasmURL?: string): Bundler {
           build.onLoad({ filter: /.*/, namespace: 'vfs' }, (args) => {
             const contents = files[normalize(args.path)];
             if (contents === undefined) return { errors: [{ text: `File not found: ${args.path}` }] };
-            return { contents, loader: loaderFor(args.path) };
+            return { contents: previewSource(contents), loader: loaderFor(args.path) };
           });
         },
       };

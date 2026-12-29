@@ -4,7 +4,7 @@
  */
 import { transform } from 'sucrase';
 import type { Bundler, Diagnostic } from './types';
-import { isBare, packageName, resolveRelative, wrapCjs } from './vfs';
+import { isBare, packageName, previewSource, resolveRelative, wrapCjs } from './vfs';
 
 export function createSucraseBundler(): Bundler {
   return {
@@ -32,7 +32,7 @@ export function createSucraseBundler(): Bundler {
         let code: string;
         try {
           const isTs = /\.tsx?$/.test(path);
-          code = transform(source, {
+          code = transform(previewSource(source), {
             transforms: isTs ? ['typescript', 'jsx', 'imports'] : ['jsx', 'imports'],
             jsxRuntime: 'automatic',
             production: false,

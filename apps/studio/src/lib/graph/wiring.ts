@@ -6,8 +6,10 @@
  */
 import { SECTIONS } from '../blocks/registry';
 import { lines as joinLines } from '../codegen';
-import { insertSections, removeBlock, type Project } from '../project';
-import { analyzeProject, hooksFile, readApis, readRegions, readRoutes, readStores, regionContext, routesFile } from './analyze';
+import { allPages, insertSections, removeBlock, type Project } from '../project';
+import { isTs, srcPath } from '../stack';
+import { adaptCode } from '../to-js';
+import { analyzeProject, clickTargets, hooksFile, readApis, readRegions, readRoutes, readStores, regionContext, routesFile } from './analyze';
 import { isRead, normalizeWires, regionImports, renderRegionLines, type RegionWire, type SuccessStep } from './region';
 import { writeRegion } from './source';
 import type { GraphEdge, GraphNode, ProjectGraph } from './types';
@@ -35,7 +37,7 @@ export function setComponentWires(p: Project, component: string, wires: RegionWi
   const ctx = regionContext(p, comp.file);
   const files = { ...p.files };
   const needsHooks = !js && p.stack.fetching !== 'tanstack-query' && next.some((w) => w.kind === 'api');
-  if (needsHooks && !(hooksFile(p.stack) in files)) files[hooksFile(p.stack)] = graphHooks(p.stack.react === '17');
+  if (needsHooks && !(hooksFile(p.stack) in files)) files[hooksFile(p.stack)] = adaptCode(p.stack, graphHooks(p.stack.react === '17'), 'graph-hooks.ts');
   files[comp.file] = writeRegion(p.files[comp.file], component, renderRegionLines(ctx, next), regionImports(ctx, next));
   return { ...p, files, updatedAt: Date.now() };
 }
@@ -52,9 +54,21 @@ export function connectionProblem(graph: ProjectGraph, sourceId: string, targetI
       return t.component && SECTIONS[t.component] ? null : `${t.label} is not a library block yet, so the Canvas cannot place it. Add it to the page code by hand.`;
     case 'component>store':
     case 'component>api':
+    case 'component>connector':
       return null;
-    case 'event>api':
-      return 'Events come from your form code. Wire the component to the call instead, and call it from the submit handler.';
+    case 'event>api': {
+      if (s.id.endsWith(':submit')) return 'This event comes from your form code. Wire the component to the call instead, and call it from the submit handler.';
+      const api = graph.nodes.find((n) => n.id === t.id);
+      if (api && (api.badge === 'query' || api.badge === 'GET call')) return `${t.label} only reads data and loads on its own when the component shows. A click can run calls that change data.`;
+      return null;
+    }
+    case 'event>route':
+      return s.id.endsWith(':submit') ? 'This event comes from your form code. Wire its call to the route instead, so the app goes there after it succeeds.' : null;
+    case 'event>connector':
+    case 'api>connector':
+      if (s.id.endsWith(':submit')) return 'This event comes from your form code. Wire its call to the connector instead.';
+      if (t.id !== 'conn:analytics' && t.id !== 'conn:toast') return `A step can track an analytics event or show a toast. Wire a component to ${t.label} to use it in that component.`;
+      return s.kind === 'api' && (s.badge === 'query' || s.badge === 'GET call') ? `${s.label} only reads data, so it has no success step.` : null;
     case 'api>store':
     case 'api>route':
       return t.kind === 'store' || t.kind === 'route' ? (s.badge === 'query' || s.badge === 'GET call' ? `${s.label} only reads data, so it has no success step. Wire a component to the store to use its data.` : null) : null;
@@ -87,20 +101,37 @@ export function connect(p: Project, sourceId: string, targetId: string): WireRes
   }
 
   if (s.kind === 'page') {
-    const { project } = insertSections(p, [t.component!]);
-    return { project, note: `Added ${t.label} to the end of the page.`, reveal: { path: s.file! } };
+    const pageName = s.id.replace(/^page:/, '');
+    const { project } = insertSections(p, [t.component!], undefined, pageName);
+    return { project, note: `Added ${t.label} to the end of the ${pageName} page.`, reveal: { path: s.file! } };
   }
 
   const { list } = readRegions(p);
   if (s.kind === 'component') {
     const comp = list.find((c) => c.name === s.component)!;
     if (!comp.regionOk) return fail(p, `Fix the lines between graph:start and graph:end in ${short(comp.file)} first.`, { path: comp.file });
-    const wire: RegionWire = t.kind === 'store' ? { kind: 'store', store: readStores(p.files).find((x) => x.id === t.id)!.name } : { kind: 'api', api: t.label, onSuccess: [] };
+    const wire: RegionWire =
+      t.kind === 'store'
+        ? { kind: 'store', store: readStores(p.files).find((x) => x.id === t.id)!.name }
+        : t.kind === 'connector'
+          ? { kind: 'connector', category: t.id.replace(/^conn:/, '') }
+          : { kind: 'api', api: t.label, onSuccess: [] };
     const project = setComponentWires(p, comp.name, [...comp.region, wire]);
     return { project, note: `Wired ${s.label} to ${t.label} in ${short(comp.file)}.`, reveal: { path: comp.file, line: lineInRegion(project, comp.file, t.label) } };
   }
 
-  // api -> store or route: a success step on every graph-written use of the call.
+  if (s.kind === 'event') {
+    const [, compName, eventName] = s.id.split(':');
+    const comp = list.find((c) => c.name === compName)!;
+    if (!comp.regionOk) return fail(p, `Fix the lines between graph:start and graph:end in ${short(comp.file)} first.`, { path: comp.file });
+    const step = stepFor(p, t, eventName);
+    if ('error' in step) return fail(p, step.error);
+    const wires = comp.region.map((w) => (w.kind === 'event' && w.name === eventName ? { ...w, steps: [...w.steps, step] } : w));
+    const project = setComponentWires(p, comp.name, wires);
+    return { project, note: `When ${eventName} fires, ${stepText(step, t)}. Written in ${short(comp.file)}.`, reveal: { path: comp.file, line: lineInRegion(project, comp.file, eventName) } };
+  }
+
+  // api -> store, route or connector: a success step on every graph-written use of the call.
   const api = readApis(p.files).find((a) => a.id === s.id)!;
   const users = list.filter((c) => c.region.some((w) => w.kind === 'api' && w.api === api.name));
   if (!users.length) {
@@ -108,21 +139,103 @@ export function connect(p: Project, sourceId: string, targetId: string): WireRes
     if (inCode) return fail(p, `${api.name} is called from your own code in ${short(inCode.file ?? '')}. Add the success step there, or wire a component to ${api.name} in the graph first.`, inCode.file ? { path: inCode.file, line: inCode.line } : undefined);
     return fail(p, `Wire a component to ${api.name} first. The success step runs after that component calls it.`);
   }
-  let step: SuccessStep;
-  if (t.kind === 'store') {
-    const store = readStores(p.files).find((x) => x.id === t.id)!;
-    const setter = store.setters[0];
-    if (!setter) return fail(p, `${t.label} has no setter (a function named set…), so there is nothing to call after ${api.name}.`, { path: store.file, line: store.line });
-    step = { type: 'store', store: store.name, setter };
-  } else {
-    step = { type: 'route', route: readRoutes(p.files, p.stack).find((r) => r.id === t.id)!.name };
-  }
+  const made = stepFor(p, t, api.name);
+  if ('error' in made) return fail(p, made.error, made.reveal);
+  const step = made;
   let project = p;
   for (const c of users) {
     const wires = c.region.map((w) => (w.kind === 'api' && w.api === api.name ? { ...w, onSuccess: [...w.onSuccess, step] } : w));
     project = setComponentWires(project, c.name, wires);
   }
-  return { project, note: `After ${api.name} succeeds, ${step.type === 'store' ? `${step.setter} runs` : `the app goes to ${t.detail[0]}`}. Written in ${users.map((u) => short(u.file)).join(', ')}.`, reveal: { path: users[0].file, line: lineInRegion(project, users[0].file, api.name) } };
+  return { project, note: `After ${api.name} succeeds, ${stepText(step, t)}. Written in ${users.map((u) => short(u.file)).join(', ')}.`, reveal: { path: users[0].file, line: lineInRegion(project, users[0].file, api.name) } };
+}
+
+type StepOrError = SuccessStep | { error: string; reveal?: WireResult['reveal'] };
+
+/** The step a wire to this node adds: set a store, go to a route, track, toast, or run a call. */
+function stepFor(p: Project, t: GraphNode, from: string): StepOrError {
+  if (t.kind === 'store') {
+    const store = readStores(p.files).find((x) => x.id === t.id)!;
+    const setter = store.setters[0];
+    if (!setter) return { error: `${t.label} has no setter (a function named set…), so there is nothing to call after ${from}.`, reveal: { path: store.file, line: store.line } };
+    return { type: 'store', store: store.name, setter };
+  }
+  if (t.kind === 'route') return { type: 'route', route: readRoutes(p.files, p.stack).find((r) => r.id === t.id)!.name };
+  if (t.id === 'conn:analytics') return { type: 'track', event: from };
+  if (t.id === 'conn:toast') return { type: 'toast', text: 'Done' };
+  if (t.kind === 'api') {
+    const api = readApis(p.files).find((a) => a.id === t.id)!;
+    if (api.takesInput) return { error: `${api.name} needs input, such as form values. Call it from a form's submit instead, or add a call that takes no input.` };
+    return { type: 'call', api: api.name };
+  }
+  return { error: `A step cannot go to ${t.label}.` };
+}
+
+function stepText(st: SuccessStep, t: GraphNode): string {
+  if (st.type === 'store') return `${st.setter} runs`;
+  if (st.type === 'route') return `the app goes to ${t.detail[0]}`;
+  if (st.type === 'track') return `analytics tracks "${st.event}"`;
+  if (st.type === 'toast') return `a toast says "${st.text}"`;
+  return `${st.api} runs`;
+}
+
+/** Which setter a success step calls, for stores with more than one. */
+export function setStepSetter(p: Project, edge: GraphEdge, setter: string): WireResult {
+  if (edge.origin !== 'region' || edge.kind !== 'onSuccess' || !edge.target.startsWith('store:')) return fail(p, 'Only a success step the graph wrote into a store can change its setter here.');
+  const store = readStores(p.files).find((x) => x.id === edge.target);
+  if (!store?.setters.includes(setter)) return fail(p, `${store?.hook ?? store?.storeVar ?? 'This store'} has no setter named ${setter}.`);
+  const { list } = readRegions(p);
+  const [kind, name] = edge.source.split(':');
+  let project = p;
+  for (const via of edge.via) {
+    const comp = list.find((c) => c.name === via);
+    if (!comp) continue;
+    const swap = (steps: SuccessStep[]) => steps.map((st) => (st.type === 'store' && st.store === store.name ? { ...st, setter } : st));
+    const wires = comp.region.map((w) => (kind === 'api' && w.kind === 'api' && w.api === name ? { ...w, onSuccess: swap(w.onSuccess) } : w));
+    project = setComponentWires(project, comp.name, wires);
+  }
+  return { project, note: `${edge.source.replace(/^\w+:/, '')} now calls ${setter} after it succeeds.`, reveal: edge.file ? { path: edge.file, line: edge.line } : undefined };
+}
+
+/** Adds a click event to a button or link in a component: a handler line in its graph region, attached in its markup. */
+export function addEvent(p: Project, component: string, targetIndex: number, rawName: string): WireResult {
+  const { list } = readRegions(p);
+  const comp = list.find((c) => c.name === component);
+  if (!comp) return fail(p, `There is no component file for ${component}.`);
+  if (!comp.regionOk) return fail(p, `Fix the lines between graph:start and graph:end in ${short(comp.file)} first.`, { path: comp.file });
+  const js = p.stack.type === 'js';
+  const targets = clickTargets(p.files[comp.file], js);
+  const target = targets[targetIndex];
+  if (!target) return fail(p, `${component} has no button or link to attach a click to.`, { path: comp.file });
+  if (target.handler) return fail(p, `That ${target.tag === 'a' ? 'link' : 'button'} already runs ${target.handler} when clicked.`, { path: comp.file });
+  const base = rawName.trim().replace(/[^A-Za-z0-9]/g, '');
+  const name = base ? (/^on[A-Z]/.test(base) ? base : `on${base[0].toUpperCase()}${base.slice(1)}`) : '';
+  if (!/^on[A-Z][A-Za-z0-9]*$/.test(name)) return fail(p, 'Use a name like startClick or openPricing.');
+  if (comp.region.some((w) => w.kind === 'event' && w.name === name) || targets.some((t) => t.handler === name)) return fail(p, `${component} already has an event named ${name}.`);
+  let project = setComponentWires(p, component, [...comp.region, { kind: 'event', name, steps: [] }]);
+  const attached = attachHandler(project.files[comp.file], js, targetIndex, name);
+  if (!attached) return fail(p, `The graph could not find that ${target.tag === 'a' ? 'link' : 'button'} in ${short(comp.file)}. Add ${js ? `onclick: ${name}` : `onClick={${name}}`} by hand.`, { path: comp.file });
+  project = { ...project, files: { ...project.files, [comp.file]: attached } };
+  return { project, note: `Added ${name} to "${target.text}" in ${short(comp.file)}. Wire it to a call, a route, analytics or a toast.`, reveal: { path: comp.file, line: lineInRegion(project, comp.file, name) } };
+}
+
+/** Puts onClick={name} (React) or onclick: name (pure JS) on the nth button or link. */
+function attachHandler(source: string, js: boolean, index: number, name: string): string | null {
+  const re = js ? /h\('(a|button)', \{ ?/g : /<(a|button)\b/g;
+  const start = source.search(/export (default )?function [A-Z]/);
+  let count = 0;
+  let m: RegExpExecArray | null;
+  re.lastIndex = Math.max(0, start);
+  while ((m = re.exec(source))) {
+    if (count++ !== index) continue;
+    const at = m.index + m[0].length;
+    return js ? `${source.slice(0, at)}${m[0].endsWith(' ') ? '' : ' '}onclick: ${name}, ${source.slice(at)}`.replace(/\{  onclick/, '{ onclick') : `${source.slice(0, at)} onClick={${name}}${source.slice(at)}`;
+  }
+  return null;
+}
+
+function detachHandler(source: string, js: boolean, name: string): string {
+  return js ? source.replace(new RegExp(`onclick: ${name}, ?`), '') : source.replace(new RegExp(` onClick=\\{${name}\\}`), '');
 }
 
 function lineInRegion(p: Project, file: string, name: string): number | undefined {
@@ -136,9 +249,11 @@ export function disconnect(p: Project, edge: GraphEdge): WireResult {
   if (edge.origin === 'code') return fail(p, `This wire comes from your own code in ${short(edge.file ?? '')}${edge.line ? `, line ${edge.line}` : ''}. Change it there, and the graph follows.`, edge.file ? { path: edge.file, line: edge.line } : undefined);
   if (edge.origin === 'page') {
     const component = edge.target.replace(/^comp:/, '');
+    const pageName = edge.source.replace(/^page:/, '');
+    const page = allPages(p).find((x) => x.name === pageName) ?? p.page;
     let project = p;
-    for (const b of p.page.blocks.filter((x) => x.component === component)) project = removeBlock(project, b.id);
-    return { project, note: `Took ${component} off the page. Its file stays in src/blocks.`, reveal: edge.file ? { path: edge.file } : undefined };
+    for (const b of page.blocks.filter((x) => x.component === component)) project = removeBlock(project, b.id);
+    return { project, note: `Took ${component} off the ${page.name} page. Its file stays in src/blocks.`, reveal: edge.file ? { path: edge.file } : undefined };
   }
   const { list } = readRegions(p);
   let project = p;
@@ -147,21 +262,47 @@ export function disconnect(p: Project, edge: GraphEdge): WireResult {
     const comp = list.find((c) => c.name === name);
     if (!comp) continue;
     let wires = comp.region;
-    if (edge.kind === 'uses') {
-      const stillNeeded = p.stack.type === 'react' && wires.some((w) => w.kind === 'api' && w.onSuccess.some((st) => st.type === 'store' && st.store === targetName));
+    const stepsOf = (w: RegionWire) => (w.kind === 'api' ? w.onSuccess : w.kind === 'event' ? w.steps : []);
+    if (edge.kind === 'click') {
+      const eventName = edge.target.split(':')[2];
+      wires = wires.filter((w) => !(w.kind === 'event' && w.name === eventName));
+      project = setComponentWires(project, name, wires);
+      project = { ...project, files: { ...project.files, [comp.file]: detachHandler(project.files[comp.file], p.stack.type === 'js', eventName) } };
+      continue;
+    } else if (edge.kind === 'uses' && edge.target.startsWith('conn:')) {
+      const stepType = targetName === 'analytics' ? 'track' : targetName === 'toast' ? 'toast' : '';
+      if (stepType && wires.some((w) => stepsOf(w).some((st) => st.type === stepType))) return fail(p, `${name} still uses ${targetName} in a step. Remove that step wire first.`, { path: comp.file });
+      wires = wires.filter((w) => !(w.kind === 'connector' && w.category === targetName));
+    } else if (edge.kind === 'calls' && edge.source.startsWith('event:')) {
+      const eventName = edge.source.split(':')[2];
+      wires = wires.map((w) => (w.kind === 'event' && w.name === eventName ? { ...w, steps: w.steps.filter((st) => !(st.type === 'call' && st.api === targetName)) } : w));
+    } else if (edge.kind === 'onSuccess' && edge.source.startsWith('event:')) {
+      const eventName = edge.source.split(':')[2];
+      wires = wires.map((w) => (w.kind === 'event' && w.name === eventName ? { ...w, steps: w.steps.filter((st) => !matchesTarget(st, edge.target)) } : w));
+    } else if (edge.kind === 'uses') {
+      const stillNeeded = p.stack.type === 'react' && wires.some((w) => stepsOf(w).some((st) => st.type === 'store' && st.store === targetName));
       if (stillNeeded) return fail(p, `${name} still writes ${targetName} after a call succeeds. Remove that success wire first.`, { path: comp.file });
       wires = wires.filter((w) => !(w.kind === 'store' && w.store === targetName));
     } else if (edge.kind === 'loads' || edge.kind === 'calls') {
+      if (wires.some((w) => w.kind === 'event' && w.steps.some((st) => st.type === 'call' && st.api === targetName))) return fail(p, `A click event in ${name} still runs ${targetName}. Remove that wire first.`, { path: comp.file });
       wires = wires.filter((w) => !(w.kind === 'api' && w.api === targetName));
     } else if (edge.kind === 'onSuccess') {
       const apiName = edge.source.replace(/^api:/, '');
-      const isRoute = edge.target.startsWith('route:');
-      wires = wires.map((w) => (w.kind === 'api' && w.api === apiName ? { ...w, onSuccess: w.onSuccess.filter((st) => (isRoute ? !(st.type === 'route' && st.route === targetName) : !(st.type === 'store' && st.store === targetName))) } : w));
+      wires = wires.map((w) => (w.kind === 'api' && w.api === apiName ? { ...w, onSuccess: w.onSuccess.filter((st) => !matchesTarget(st, edge.target)) } : w));
     }
     project = setComponentWires(project, name, wires);
   }
   return { project, note: `Removed the wire. ${edge.via.map((v) => short(list.find((c) => c.name === v)?.file ?? v)).join(', ')} updated.`, reveal: edge.file ? { path: edge.file, line: edge.line } : undefined };
 }
+
+const matchesTarget = (st: SuccessStep, target: string) => {
+  const name = target.replace(/^\w+:/, '');
+  if (target.startsWith('route:')) return st.type === 'route' && st.route === name;
+  if (target.startsWith('store:')) return st.type === 'store' && st.store === name;
+  if (target === 'conn:analytics') return st.type === 'track';
+  if (target === 'conn:toast') return st.type === 'toast';
+  return false;
+};
 
 const IDENT = /^[a-z][A-Za-z0-9]*$/;
 
@@ -175,7 +316,54 @@ export function addStore(p: Project, rawName: string): WireResult {
   const files = { ...p.files };
   const s = p.stack;
   let file: string;
-  if (s.type === 'react' && s.state === 'zustand') {
+  if (s.type === 'react' && s.state === 'redux') {
+    file = `src/store/${lower}.ts`;
+    files[file] = joinLines(
+      "import { createSlice, type PayloadAction } from '@reduxjs/toolkit';",
+      "import { useAppDispatch, useAppSelector } from './hooks';",
+      '',
+      `type ${Cap}State = {`,
+      '  data: unknown;',
+      '};',
+      '',
+      `const initialState: ${Cap}State = { data: null };`,
+      '',
+      `/** The ${lower} slice, added in the graph. Replace unknown with your own type. */`,
+      `export const ${lower}Slice = createSlice({`,
+      `  name: '${lower}',`,
+      '  initialState,',
+      '  reducers: {',
+      `    set${Cap}: (state, action: PayloadAction<unknown>) => {`,
+      '      state.data = action.payload;',
+      '    },',
+      '    clear: (state) => {',
+      '      state.data = null;',
+      '    },',
+      '  },',
+      '});',
+      '',
+      `export const { set${Cap}, clear } = ${lower}Slice.actions;`,
+      `export default ${lower}Slice.reducer;`,
+      '',
+      `/** For components and graph wires: the ${lower} state with its actions already dispatched. */`,
+      `export function use${Cap}() {`,
+      `  const state = useAppSelector((root) => root.${lower});`,
+      '  const dispatch = useAppDispatch();',
+      '  return {',
+      '    ...state,',
+      `    set${Cap}: (data: unknown) => dispatch(set${Cap}(data)),`,
+      '    clear: () => dispatch(clear()),',
+      '  };',
+      '}',
+      '',
+    );
+    const indexFile = srcPath(s, 'src/store/index.ts');
+    const index = files[indexFile] ?? '';
+    if (!/reducer: \{\n/.test(index)) return fail(p, `The graph could not find "reducer: {" in ${short(indexFile)}, so it cannot add the ${lower} slice. Add it by hand.`, { path: indexFile });
+    const ext = isTs(s) ? '' : '.js';
+    files[indexFile] = index.replace(/reducer: \{\n/, `reducer: {\n    ${lower}: ${lower}Reducer,\n`).replace(/(import sessionReducer from [^\n]*\n)/, `$1import ${lower}Reducer from './${lower}${ext}';\n`);
+    if (!files[indexFile].includes(`import ${lower}Reducer`)) files[indexFile] = `import ${lower}Reducer from './${lower}${ext}';\n` + files[indexFile];
+  } else if (s.type === 'react' && s.state === 'zustand') {
     file = `src/store/${lower}.ts`;
     files[file] = joinLines(
       "import { create } from 'zustand';",
@@ -221,13 +409,12 @@ export function addStore(p: Project, rawName: string): WireResult {
       '}',
       '',
     );
-    const app = files['src/App.tsx'] ?? '';
-    const m = app.match(/^(\s*)<Home \/>$/m);
-    if (!m) return fail(p, `App.tsx no longer renders <Home /> on its own line, so the graph cannot wrap it in ${Cap}Provider. Add the provider by hand.`, { path: 'src/App.tsx' });
+    const appFile = srcPath(s, 'src/App.tsx');
+    const app = files[appFile] ?? '';
+    const m = app.match(/^(\s*)(<Home \/>|<RouterProvider router=\{router\} \/>)$/m);
+    if (!m) return fail(p, `${short(appFile)} no longer renders <Home /> or the router on its own line, so the graph cannot wrap it in ${Cap}Provider. Add the provider by hand.`, { path: appFile });
     const ind = m[1];
-    files['src/App.tsx'] = app
-      .replace(m[0], `${ind}<${Cap}Provider>\n${ind}  <Home />\n${ind}</${Cap}Provider>`)
-      .replace(/(import \{ Home \} from '\.\/pages\/Home';)/, `import { ${Cap}Provider } from './store/${Cap}Context';\n$1`);
+    files[appFile] = app.replace(m[0], `${ind}<${Cap}Provider>\n${ind}  ${m[2]}\n${ind}</${Cap}Provider>`).replace(/^(import [^\n]*\n)(?!import )/m, `$1import { ${Cap}Provider } from './store/${Cap}Context';\n`);
   } else if (s.type === 'js' && (s.state === 'store' || s.state === 'zustand-vanilla')) {
     file = `src/store/${lower}.js`;
     files[file] =
@@ -251,6 +438,12 @@ export function addStore(p: Project, rawName: string): WireResult {
   } else {
     return fail(p, 'This project has no state library, so there is no store to add. Each block keeps its own state.');
   }
+  if (s.type === 'react' && !isTs(s)) {
+    const jsFile = srcPath(s, file);
+    files[jsFile] = adaptCode(s, files[file], file);
+    if (jsFile !== file) delete files[file];
+    file = jsFile;
+  }
   return { project: { ...p, files, updatedAt: Date.now() }, note: `Added ${short(file)}.`, reveal: { path: file } };
 }
 
@@ -264,7 +457,7 @@ export function addApi(p: Project, rawName: string, method: string, rawPath: str
   if (!METHODS.includes(method as (typeof METHODS)[number])) return fail(p, 'Pick GET, POST, PUT, PATCH or DELETE.');
   const path = rawPath.trim().startsWith('/') ? rawPath.trim() : `/${rawPath.trim()}`;
   if (!/^\/[\w\-/{}:.]*$/.test(path)) return fail(p, 'Use a path like /orders or /orders/:id.');
-  const ts = p.stack.type === 'react';
+  const ts = isTs(p.stack);
   const base = name.replace(/^(get|load|fetch|list|create|update|delete|save|send|post|put)(?=[A-Z])/, '');
   const fileBase = base[0].toLowerCase() + base.slice(1);
   let file = `src/api/${fileBase}.${ts ? 'ts' : 'js'}`;
@@ -305,7 +498,7 @@ export function addRoute(p: Project, rawName: string, rawPath: string): WireResu
   if (readRoutes(p.files, p.stack).some((r) => r.name === name)) return fail(p, `There is already a route named ${name}.`);
   const file = routesFile(p.stack);
   const files = { ...p.files };
-  const ts = p.stack.type === 'react';
+  const ts = isTs(p.stack);
   const src = files[file];
   if (!src) {
     files[file] = joinLines(

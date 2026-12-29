@@ -1,0 +1,74 @@
+/**
+ * Page types: a starting set of blocks, a route and a page file. Adding one
+ * writes src/pages/<Name>, adds its path to src/routes and a line to the
+ * router's page list. Every page is a normal Canvas page afterwards.
+ */
+export type PageGroup = 'Marketing' | 'Content' | 'App' | 'Shop' | 'Account' | 'System';
+
+export interface PageType {
+  id: string;
+  title: string;
+  group: PageGroup;
+  /** Page component and file name. */
+  page: string;
+  route: string;
+  path: string;
+  sections: string[];
+  /** Pages that need a signed-in user when the auth guard is on. */
+  signedIn?: boolean;
+  description: string;
+}
+
+const chrome = (middle: string[]) => ['TopBar', ...middle, 'Footer'];
+
+export const PAGE_TYPES: PageType[] = [
+  { id: 'landing', title: 'Landing page', group: 'Marketing', page: 'Landing', route: 'landing', path: '/welcome', sections: chrome(['Hero', 'LogoCloud', 'FeatureCards', 'Testimonials', 'CtaBanner']), description: 'Hero, logos, features, quotes and a closing call to action' },
+  { id: 'pricing', title: 'Pricing', group: 'Marketing', page: 'Pricing', route: 'pricing', path: '/pricing', sections: chrome(['PricingTable', 'Faq', 'CtaBanner']), description: 'Plans, questions and a call to action' },
+  { id: 'features', title: 'Features', group: 'Marketing', page: 'Features', route: 'features', path: '/features', sections: chrome(['PageHeader', 'FeatureCards', 'StatsBand', 'CtaBanner']), description: 'What the product does, in cards and numbers' },
+  { id: 'faq', title: 'FAQ', group: 'Marketing', page: 'FaqPage', route: 'faq', path: '/faq', sections: chrome(['Faq', 'CtaBanner']), description: 'Common questions' },
+  { id: 'about', title: 'About', group: 'Marketing', page: 'About', route: 'about', path: '/about', sections: chrome(['StorySection', 'StatsBand', 'TeamGrid']), description: 'The story, the numbers and the team' },
+  { id: 'contact', title: 'Contact', group: 'Marketing', page: 'Contact', route: 'contact', path: '/contact', sections: chrome(['ContactForm']), description: 'A contact form that sends to your API' },
+  { id: 'blog', title: 'Blog', group: 'Content', page: 'Blog', route: 'blog', path: '/blog', sections: chrome(['BlogList']), description: 'Latest posts, loaded from the API' },
+  { id: 'blog-post', title: 'Blog post', group: 'Content', page: 'BlogArticle', route: 'blogPost', path: '/blog/post', sections: chrome(['BlogPost', 'CtaBanner']), description: 'One article' },
+  { id: 'changelog', title: 'Changelog', group: 'Content', page: 'ChangelogPage', route: 'changelog', path: '/changelog', sections: chrome(['Changelog']), description: 'Release notes, newest first' },
+  { id: 'docs', title: 'Docs', group: 'Content', page: 'Docs', route: 'docs', path: '/docs', sections: chrome(['DocsArticle']), description: 'Section list and article' },
+  { id: 'dashboard', title: 'Dashboard', group: 'App', page: 'Dashboard', route: 'dashboard', path: '/dashboard', signedIn: true, sections: ['TopBar', 'PageHeader', 'StatsCards', 'DataTable'], description: 'Numbers and recent orders' },
+  { id: 'list', title: 'List (CRUD)', group: 'App', page: 'Orders', route: 'orders', path: '/orders', signedIn: true, sections: ['TopBar', 'PageHeader', 'DataTable'], description: 'A table with filter, sort and paging' },
+  { id: 'detail', title: 'Detail (CRUD)', group: 'App', page: 'OrderDetail', route: 'orderDetail', path: '/orders/detail', signedIn: true, sections: ['TopBar', 'PageHeader', 'DetailCard'], description: 'One record from the list' },
+  { id: 'edit-form', title: 'Create or edit (CRUD)', group: 'App', page: 'RecordEdit', route: 'recordEdit', path: '/orders/edit', signedIn: true, sections: ['TopBar', 'PageHeader', 'RecordForm'], description: 'A form that saves one record' },
+  { id: 'notifications', title: 'Notifications', group: 'App', page: 'Notifications', route: 'notifications', path: '/notifications', signedIn: true, sections: ['TopBar', 'NotificationList'], description: 'Recent notices' },
+  { id: 'invite', title: 'Invite team', group: 'App', page: 'InviteTeamPage', route: 'invite', path: '/team/invite', signedIn: true, sections: ['TopBar', 'InviteTeam'], description: 'Invite people by email' },
+  { id: 'search', title: 'Search', group: 'App', page: 'Search', route: 'search', path: '/search', sections: chrome(['SearchResults']), description: 'Search with results as you type' },
+  { id: 'settings', title: 'Settings', group: 'Account', page: 'Settings', route: 'settings', path: '/settings', signedIn: true, sections: ['TopBar', 'PageHeader', 'AccountSettings'], description: 'Account settings form' },
+  { id: 'profile', title: 'Profile', group: 'Account', page: 'Profile', route: 'profile', path: '/profile', signedIn: true, sections: ['TopBar', 'ProfileCard'], description: 'Name, email, role and bio' },
+  { id: 'onboarding', title: 'Onboarding', group: 'Account', page: 'Onboarding', route: 'onboarding', path: '/welcome/setup', sections: ['TopBar', 'OnboardingSteps'], description: 'Setup steps with progress' },
+  { id: 'sign-in', title: 'Sign in', group: 'Account', page: 'SignInPage', route: 'signIn', path: '/sign-in', sections: ['TopBar', 'SignIn'], description: 'Email and password' },
+  { id: 'sign-up', title: 'Sign up', group: 'Account', page: 'SignUpPage', route: 'signUp', path: '/sign-up', sections: ['TopBar', 'SignUp'], description: 'Create an account' },
+  { id: 'forgot-password', title: 'Forgot password', group: 'Account', page: 'ForgotPasswordPage', route: 'forgotPassword', path: '/forgot-password', sections: ['TopBar', 'ForgotPassword'], description: 'Email a reset link' },
+  { id: 'reset-password', title: 'Reset password', group: 'Account', page: 'ResetPasswordPage', route: 'resetPassword', path: '/reset-password', sections: ['TopBar', 'ResetPassword'], description: 'Code and a new password' },
+  { id: 'magic-link', title: 'Magic link', group: 'Account', page: 'MagicLinkPage', route: 'magicLink', path: '/magic-link', sections: ['TopBar', 'MagicLink'], description: 'Sign in with an emailed link' },
+  { id: 'passkey', title: 'Passkey', group: 'Account', page: 'PasskeyPage', route: 'passkey', path: '/passkey', sections: ['TopBar', 'PasskeySignIn'], description: 'Sign in with a passkey (your server checks it)' },
+  { id: 'verify-email', title: 'Verify email', group: 'Account', page: 'VerifyEmail', route: 'verifyEmail', path: '/verify-email', sections: ['TopBar', 'CheckEmail'], description: 'Check your email after sign up' },
+  { id: 'verify', title: 'Two-step code', group: 'Account', page: 'VerifyPage', route: 'verify', path: '/verify', sections: ['TopBar', 'VerifyCode'], description: 'One-time 6-digit code' },
+  { id: 'account', title: 'Account', group: 'Account', page: 'Account', route: 'account', path: '/account', signedIn: true, sections: ['TopBar', 'AccountCard'], description: 'Who is signed in' },
+  { id: 'shop', title: 'Shop', group: 'Shop', page: 'Shop', route: 'shop', path: '/shop', sections: chrome(['ProductGrid']), description: 'Products from the API' },
+  { id: 'product', title: 'Product', group: 'Shop', page: 'Product', route: 'product', path: '/product', sections: chrome(['ProductDetail']), description: 'One product' },
+  { id: 'cart', title: 'Cart', group: 'Shop', page: 'Cart', route: 'cart', path: '/cart', sections: chrome(['CartSummary']), description: 'Items and total' },
+  { id: 'checkout', title: 'Checkout', group: 'Shop', page: 'Checkout', route: 'checkout', path: '/checkout', sections: ['TopBar', 'CartSummary', 'BuyButton'], description: 'Cart and a Stripe Checkout button (needs the payments connector)' },
+  { id: 'order-done', title: 'Order done', group: 'Shop', page: 'OrderDone', route: 'orderDone', path: '/order/done', sections: ['TopBar', 'OrderConfirmation'], description: 'Thanks and the order number' },
+  { id: 'not-found', title: '404 page', group: 'System', page: 'Missing', route: 'missing', path: '/404', sections: ['ErrorMessage'], description: 'Page not found' },
+  { id: 'server-error', title: '500 page', group: 'System', page: 'ServerError', route: 'serverError', path: '/500', sections: ['ErrorMessage'], description: 'Something went wrong on our side' },
+  { id: 'maintenance', title: 'Maintenance', group: 'System', page: 'Maintenance', route: 'maintenance', path: '/maintenance', sections: ['ErrorMessage'], description: 'Down for maintenance' },
+];
+
+/** Props a page type sets on its blocks, where the block defaults do not fit the page. */
+export const PAGE_PROPS: Record<string, Record<string, Record<string, string>>> = {
+  'server-error': { ErrorMessage: { code: '500', heading: 'Something went wrong', text: 'It is on our side, not yours. Try again in a minute.', linkLabel: 'Go to the home page' } },
+  maintenance: { ErrorMessage: { code: 'Maintenance', heading: 'Back soon', text: 'We are updating the store. It takes about 15 minutes.', linkLabel: 'Check again' } },
+  list: { PageHeader: { trail: 'Home, Orders', heading: 'Orders', text: 'Every order, newest first.', buttonLabel: 'New order' } },
+  detail: { PageHeader: { trail: 'Home, Orders, 1042', heading: 'Order 1042', text: 'Placed on 2026-12-20.', buttonLabel: 'Refund' } },
+  settings: { PageHeader: { trail: 'Home, Settings', heading: 'Settings', text: 'Your account and how we reach you.', buttonLabel: 'Sign out' } },
+};
+
+export const pageType = (id: string) => PAGE_TYPES.find((t) => t.id === id);
+export const PAGE_GROUPS: PageGroup[] = ['Marketing', 'Content', 'App', 'Shop', 'Account', 'System'];

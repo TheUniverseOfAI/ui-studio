@@ -16,6 +16,8 @@ export interface ConsoleLine {
 }
 
 interface Props {
+  /** The page file the Canvas is editing, marked as synced. */
+  pageFile?: string;
   project: Project;
   open: boolean;
   tab: DockTab;
@@ -116,7 +118,7 @@ function A11yRow({ item }: { item: CheckItem }) {
 export function Dock(p: Props) {
   const [showPasses, setShowPasses] = useState(false);
   const files = Object.keys(p.project.files);
-  const pageFile = pageFilePath(p.project.stack);
+  const pageFile = p.pageFile ?? pageFilePath(p.project.stack);
   const fails = p.report?.items.filter((i) => i.status !== 'pass') ?? [];
   const passes = p.report?.items.filter((i) => i.status === 'pass') ?? [];
   const errors = p.diagnostics.filter((d) => d.severity === 'error').length;

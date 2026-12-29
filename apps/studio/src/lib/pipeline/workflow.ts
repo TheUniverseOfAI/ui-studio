@@ -8,7 +8,7 @@
  * releases in S3 so a second workflow can put one back with one click.
  */
 import { Document, isMap, isScalar, type Pair, type Scalar } from 'yaml';
-import { describeStack, type Stack } from '../stack';
+import { describeStack, isTs, type Stack } from '../stack';
 import { byId, effectiveNeeds, envFor, minimalNeeds, ownRunsOn, topoOrder, usedEnvironments } from './model';
 import type { PackageManager, Pipeline, Stage } from './types';
 
@@ -141,7 +141,7 @@ function job(pl: Pipeline, stack: Stack, s: Stage): Obj {
     case 'lint': {
       steps = setupSteps(pl);
       if (st.eslint) steps.push({ name: 'ESLint', run: pm.exec('eslint .') });
-      if (st.types && stack.type === 'react') steps.push({ name: 'TypeScript check', run: pm.exec('tsc --noEmit') });
+      if (st.types && isTs(stack)) steps.push({ name: 'TypeScript check', run: pm.exec('tsc --noEmit') });
       if (st.prettier) steps.push({ name: 'Prettier check', run: pm.exec('prettier --check .') });
       if (steps.length === setupSteps(pl).length) steps.push({ name: 'Nothing to check', run: 'echo "Every check in this stage is off."' });
       timeout = 10;

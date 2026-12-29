@@ -14,6 +14,7 @@ export const KIND: Record<NodeKind, { letter: string; color: string; name: strin
   client: { letter: 'H', color: 'var(--gc-human)', name: 'HTTP client' },
   store: { letter: 'S', color: 'var(--gc-sub)', name: 'Store' },
   route: { letter: 'R', color: 'var(--gc-fn)', name: 'Route' },
+  connector: { letter: 'X', color: 'var(--gc-human)', name: 'Connector' },
 };
 
 export const kindLetter = (n: Pick<GraphNode, 'kind' | 'badge'>) => (n.kind === 'api' && (n.badge === 'query' || n.badge === 'mutation') ? 'Q' : KIND[n.kind].letter);

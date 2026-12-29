@@ -5,33 +5,47 @@
 import tokensCss from '@ui-studio/tokens/tokens.css?raw';
 import starterCss from '@ui-studio/tokens/starter.css?raw';
 import { gen, lines, type GenContext } from './codegen';
-import { packageJson } from './pinning';
-import type { Stack } from './stack';
-import { emptyPage, renderPageFile, pageFilePath } from './page-model';
+import { connectorFiles, envExample } from './connectors/generate';
+import { activeConnectors } from './connectors/catalog';
+import { emptyPage, renderPageFile } from './page-model';
+import { packageJson, routerPackage } from './pinning';
+import { errorBoundaryFiles, requireAuthFiles, testFiles, themeFiles, toastFiles } from './setup/features';
+import { notFoundSource, routerFileTs, routerSource, routesFileTs, routesSource } from './setup/router';
+import { STYLES, styleCss } from './setup/styles';
+import { featuresOf, hasRouter, isTs, pmOf, styleOf, type Stack } from './stack';
+import { adaptFiles } from './to-js';
 
 export type Files = Record<string, string>;
 
-export function entryFile(s: Stack): string {
-  return s.type === 'react' ? 'src/main.tsx' : 'src/main.js';
+export function entryFile(s: Pick<Stack, 'type' | 'lang'>): string {
+  return s.type === 'react' ? (isTs(s) ? 'src/main.tsx' : 'src/main.jsx') : 'src/main.js';
 }
 
 export function createProjectFiles(name: string, s: Stack): Files {
   const g = gen(s);
+  const f = featuresOf(s);
+  const router = hasRouter(s);
   const files: Files = {};
   files['package.json'] = packageJson(name, s);
+  if (pmOf(s) === 'yarn') files['.yarnrc.yml'] = '# Yarn 4 with a node_modules folder, which Vite and Playwright expect.\nnodeLinker: node-modules\n';
   files['index.html'] = indexHtml(name, g);
   files['README.md'] = readme(name, g);
-  files['src/styles.css'] = `${tokensCss.trim()}\n\n${starterCss.trim()}\n`;
+  files['.gitignore'] = ['node_modules', 'dist', 'coverage', '.env.local', '.env.*.local', ''].join('\n');
+  files['.env.example'] = envExample(s);
+  files['src/styles.css'] = `${tokensCss.trim()}\n\n${styleCss(styleOf(s))}\n\n${starterCss.trim()}\n`;
+  Object.assign(files, connectorFiles(s));
   if (g.react) {
     files['vite.config.ts'] = lines("import { defineConfig } from 'vite';", "import react from '@vitejs/plugin-react';", '', 'export default defineConfig({ plugins: [react()] });', '');
-    files['tsconfig.json'] = JSON.stringify({ compilerOptions: { target: 'ES2022', lib: ['ES2022', 'DOM', 'DOM.Iterable'], module: 'ESNext', moduleResolution: 'bundler', jsx: 'react-jsx', strict: true, noEmit: true, skipLibCheck: true, isolatedModules: true }, include: ['src'] }, null, 2) + '\n';
+    files[isTs(s) ? 'tsconfig.json' : 'jsconfig.json'] = isTs(s) ? tsconfig(s) : jsconfig(s);
     files['src/main.tsx'] = reactMain(g);
     files['src/App.tsx'] = reactApp(g);
     if (g.tq) files['src/lib/queryClient.ts'] = queryClient();
     if (s.state === 'zustand') files['src/store/session.ts'] = zustandSession();
     if (s.state === 'context') files['src/store/SessionContext.tsx'] = contextSession();
+    if (s.state === 'redux') Object.assign(files, reduxFiles());
   } else {
-    files['src/main.js'] = jsMain();
+    files['jsconfig.json'] = jsconfig(s);
+    files['src/main.js'] = jsMain(s);
     files['src/lib/dom.js'] = domHelper();
     if (s.state === 'store') {
       files['src/lib/store.js'] = tinyStore();
@@ -39,26 +53,81 @@ export function createProjectFiles(name: string, s: Stack): Files {
     }
     if (s.state === 'zustand-vanilla') files['src/store/session.js'] = jsSession('zustand-vanilla');
   }
+  if (f.toasts) Object.assign(files, toastFiles(s));
+  if (f.theme) Object.assign(files, themeFiles(s));
+  if (f.errorBoundary) Object.assign(files, errorBoundaryFiles(s));
+  if (f.authGuard) Object.assign(files, requireAuthFiles(s));
+  Object.assign(files, testFiles(s));
+  if (router) {
+    const home = { page: 'Home', route: 'home', path: '/' };
+    files[routesFileTs(s)] = routesSource(s, [home], []);
+    files[routerFileTs(s)] = routerSource(s, [home]);
+    files[`src/pages/NotFound.${g.react ? 'tsx' : 'js'}`] = notFoundSource(s);
+  }
   files[`src/api/client.${g.mod}`] = apiClient(g);
   files[`src/api/mock.${g.mod}`] = apiMock(g);
-  files[pageFilePath(s)] = renderPageFile(s, emptyPage());
-  return files;
+  files[`src/pages/Home.${g.react ? 'tsx' : 'js'}`] = renderPageFile({ type: s.type }, emptyPage());
+  return adaptFiles(s, files);
+}
+
+/** tsconfig.json for a TypeScript React project, tuned to its React version. */
+export function tsconfig(s: Stack): string {
+  const v = s.react ?? '19';
+  const target = v === '17' ? 'ES2020' : v === '18' ? 'ES2022' : 'ES2023';
+  const why: Record<string, string> = {
+    '19': 'React 19: ES2023 output for evergreen browsers; ref is a normal prop and the JSX transform needs no React import.',
+    '18': 'React 18: ES2022 output; createRoot and the automatic JSX runtime.',
+    '17': 'React 17: ES2020 output for older browsers; ReactDOM.render needs the default import, so esModuleInterop is on.',
+  };
+  const opts: [string, unknown, string?][] = [
+    ['target', target, 'Language level Vite hands to esbuild'],
+    ['lib', [target, 'DOM', 'DOM.Iterable']],
+    ['module', 'ESNext'],
+    ['moduleResolution', 'bundler', 'Resolve imports the way Vite does'],
+    ['jsx', 'react-jsx', 'The automatic runtime: no React import in every file'],
+    ['strict', true],
+    ['noEmit', true, 'Vite builds; tsc only checks'],
+    ['isolatedModules', true, 'Each file must compile on its own, as esbuild does'],
+    ['skipLibCheck', true],
+    ['useDefineForClassFields', true],
+    ['noFallthroughCasesInSwitch', true],
+    ['forceConsistentCasingInFileNames', true],
+    ['resolveJsonModule', true],
+    ...(v === '17' ? ([['esModuleInterop', true], ['allowSyntheticDefaultImports', true]] as [string, unknown][]) : []),
+  ];
+  return [
+    `// ${why[v]}`,
+    '{',
+    '  "compilerOptions": {',
+    ...opts.map(([k, val, note], i) => `    ${JSON.stringify(k)}: ${JSON.stringify(val).replace(/,/g, ', ')}${i < opts.length - 1 ? ',' : ''}${note ? ` // ${note}` : ''}`),
+    '  },',
+    '  "include": ["src"]',
+    '}',
+    '',
+  ].join('\n');
+}
+
+/** jsconfig.json: no build-time checks, but the editor still resolves imports and JSX. */
+export function jsconfig(s: Stack): string {
+  const react = s.type === 'react';
+  return JSON.stringify({ compilerOptions: { target: 'ES2022', module: 'ESNext', moduleResolution: 'bundler', ...(react ? { jsx: 'react-jsx' } : {}), checkJs: false }, include: ['src'] }, null, 2) + '\n';
 }
 
 function indexHtml(name: string, g: GenContext): string {
+  const style = STYLES[styleOf(g.s)];
   return lines(
     '<!doctype html>',
-    '<html lang="en" data-theme="light">',
+    `<html lang="en" data-theme="${style.firstTheme}">`,
     '  <head>',
     '    <meta charset="UTF-8" />',
     '    <meta name="viewport" content="width=device-width, initial-scale=1.0" />',
     `    <title>${name.replace(/[<>&]/g, '')}</title>`,
     '    <link rel="preconnect" href="https://fonts.googleapis.com" />',
-    '    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" />',
+    `    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?${style.fonts}&display=swap" />`,
     '  </head>',
     '  <body>',
     '    <div id="root"></div>',
-    `    <script type="module" src="/src/main.${g.react ? 'tsx' : 'js'}"></script>`,
+    `    <script type="module" src="/${entryFile(g.s)}"></script>`,
     '  </body>',
     '</html>',
     '',
@@ -66,31 +135,53 @@ function indexHtml(name: string, g: GenContext): string {
 }
 
 function readme(name: string, g: GenContext): string {
+  const s = g.s;
+  const conns = activeConnectors(s);
+  const f = featuresOf(s);
+  const pm = pmOf(s);
   return lines(
     `# ${name}`,
     '',
     'Made with UI Studio. The code is plain and yours: run it anywhere.',
     '',
     '```sh',
-    'npm install',
-    'npm run dev',
+    pm === 'yarn' ? 'corepack enable   # once, so yarn is the pinned version' : pm === 'pnpm' ? 'corepack enable   # once, so pnpm is the pinned version' : false,
+    `${pm} install`,
+    'cp .env.example .env.local   # then fill in the keys you use',
+    `${pm === 'npm' ? 'npm run' : pm} dev`,
+    f.tests ? `${pm} test` : false,
     '```',
     '',
+    '## Where things are',
+    '',
     '- `src/pages/` holds pages. The list of blocks between `canvas:start` and `canvas:end` is kept in sync with the Canvas.',
+    hasRouter(s) && `- \`src/routes\` lists where the app can go, and \`src/router\` which page each path shows${s.type === 'react' ? ` (${routerPackage(s.react)}, hash URLs)` : ' (a small hash router)'}.`,
     '- `src/blocks/` holds the blocks you inserted. Change them freely.',
     `- \`src/api/\` talks to your backend. \`mock.${g.mod}\` answers in the preview until you set \`USE_MOCKS\` to false in \`client.${g.mod}\`.`,
+    conns.length > 0 && '- `src/connectors/` holds the outside services. Each one uses a stand-in until its keys are in `.env.local`.',
+    '- `src/config/env` reads the `VITE_` settings. Only public client keys go there; secrets stay on your server.',
     '',
+    conns.length > 0 && '## Connectors',
+    conns.length > 0 && '',
+    ...conns.map(({ cat, provider }) => `- **${cat.title}: ${provider.label}.** ${provider.hint}${provider.env.length ? ` Keys: ${provider.env.map((k) => `\`${k.name}\``).join(', ')}.` : ''} Docs: ${provider.docs}`),
+    conns.length > 0 && '',
   );
 }
 
 function reactMain(g: GenContext): string {
+  const f = featuresOf(g.s);
+  const conns = activeConnectors(g.s).length > 0;
+  const before = [conns && "import { initConnectors } from './connectors';", f.theme && "import { initTheme } from './lib/theme';"];
+  const startup = [conns && 'initConnectors();', f.theme && 'initTheme();', (conns || f.theme) && ''];
   if (g.s.react === '17')
     return lines(
       "import { StrictMode } from 'react';",
       "import ReactDOM from 'react-dom';",
       "import { App } from './App';",
+      ...before,
       "import './styles.css';",
       '',
+      ...startup,
       '// React 17 mounts with ReactDOM.render.',
       'ReactDOM.render(',
       '  <StrictMode>',
@@ -104,8 +195,10 @@ function reactMain(g: GenContext): string {
     "import { StrictMode } from 'react';",
     "import { createRoot } from 'react-dom/client';",
     "import { App } from './App';",
+    ...before,
     "import './styles.css';",
     '',
+    ...startup,
     "createRoot(document.getElementById('root')!).render(",
     '  <StrictMode>',
     '    <App />',
@@ -116,21 +209,108 @@ function reactMain(g: GenContext): string {
 }
 
 function reactApp(g: GenContext): string {
-  const ctx = g.s.state === 'context';
-  let tree = '<Home />';
-  if (ctx) tree = `<SessionProvider>\n        ${tree}\n      </SessionProvider>`;
-  if (g.tq) tree = `<QueryClientProvider client={queryClient}>\n      ${tree.replace(/\n/g, '\n  ')}\n    </QueryClientProvider>`;
+  const s = g.s;
+  const f = featuresOf(s);
+  const ctx = s.state === 'context';
+  const router = hasRouter(s);
+  const pkg = routerPackage(s.react);
+  // Innermost first; each wrapper indents what it wraps.
+  let tree = [router ? '<RouterProvider router={router} />' : '<Home />'];
+  if (f.toasts) tree = ['<>', ...tree.map((l) => '  ' + l), '  <Toaster />', '</>'];
+  const wrap = (open: string, close: string) => (tree = [open, ...tree.map((l) => '  ' + l), close]);
+  if (ctx) wrap('<SessionProvider>', '</SessionProvider>');
+  if (g.tq) wrap('<QueryClientProvider client={queryClient}>', '</QueryClientProvider>');
+  if (s.state === 'redux') wrap('<Provider store={store}>', '</Provider>');
+  if (f.errorBoundary) wrap('<ErrorBoundary>', '</ErrorBoundary>');
   return lines(
+    s.state === 'redux' && "import { Provider } from 'react-redux';",
     g.tq && "import { QueryClientProvider } from '@tanstack/react-query';",
+    router && `import { RouterProvider } from '${pkg}';`,
+    f.errorBoundary && "import { ErrorBoundary } from './components/ErrorBoundary';",
+    f.toasts && "import { Toaster } from './components/Toaster';",
     g.tq && "import { queryClient } from './lib/queryClient';",
+    router ? "import { router } from './router';" : "import { Home } from './pages/Home';",
+    s.state === 'redux' && "import { store } from './store';",
     ctx && "import { SessionProvider } from './store/SessionContext';",
-    "import { Home } from './pages/Home';",
     '',
     'export function App() {',
-    `  return (\n    ${tree}\n  );`,
+    '  return (',
+    ...tree.map((l) => '    ' + l),
+    '  );',
     '}',
     '',
   );
+}
+
+function reduxFiles(): Files {
+  return {
+    'src/store/index.ts': lines(
+      "import { configureStore } from '@reduxjs/toolkit';",
+      "import sessionReducer from './session';",
+      '',
+      '/** The Redux store. Each slice in src/store adds its reducer here. */',
+      'export const store = configureStore({',
+      '  reducer: {',
+      '    session: sessionReducer,',
+      '  },',
+      '});',
+      '',
+      'export type RootState = ReturnType<typeof store.getState>;',
+      'export type AppDispatch = typeof store.dispatch;',
+      '',
+    ),
+    'src/store/hooks.ts': lines(
+      "import { useDispatch, useSelector, type TypedUseSelectorHook } from 'react-redux';",
+      "import type { AppDispatch, RootState } from './index';",
+      '',
+      '/** Typed hooks: use these instead of plain useDispatch and useSelector. */',
+      'export const useAppDispatch: () => AppDispatch = useDispatch;',
+      'export const useAppSelector: TypedUseSelectorHook<RootState> = useSelector;',
+      '',
+    ),
+    'src/store/session.ts': lines(
+      "import { createSlice, type PayloadAction } from '@reduxjs/toolkit';",
+      "import { useAppDispatch, useAppSelector } from './hooks';",
+      '',
+      'export type User = { email: string; name: string };',
+      'export type Session = { user: User; token: string };',
+      '',
+      'type SessionState = {',
+      '  session: Session | null;',
+      '};',
+      '',
+      'const initialState: SessionState = { session: null };',
+      '',
+      '/** The session slice: who is signed in. */',
+      'export const sessionSlice = createSlice({',
+      "  name: 'session',",
+      '  initialState,',
+      '  reducers: {',
+      '    setSession: (state, action: PayloadAction<Session>) => {',
+      '      state.session = action.payload;',
+      '    },',
+      '    signOut: (state) => {',
+      '      state.session = null;',
+      '    },',
+      '  },',
+      '});',
+      '',
+      'export const { setSession, signOut } = sessionSlice.actions;',
+      'export default sessionSlice.reducer;',
+      '',
+      '/** For components and graph wires: the session state with its actions already dispatched. */',
+      'export function useSession() {',
+      '  const state = useAppSelector((root) => root.session);',
+      '  const dispatch = useAppDispatch();',
+      '  return {',
+      '    ...state,',
+      '    setSession: (session: Session) => dispatch(setSession(session)),',
+      '    signOut: () => dispatch(signOut()),',
+      '  };',
+      '}',
+      '',
+    ),
+  };
 }
 
 function queryClient(): string {
@@ -196,12 +376,24 @@ function contextSession(): string {
   );
 }
 
-function jsMain(): string {
+function jsMain(s: Stack): string {
+  const f = featuresOf(s);
+  const conns = activeConnectors(s).length > 0;
+  const router = hasRouter(s);
+  const render = router ? 'startRouter(root)' : 'root.append(...Home())';
   return lines(
     "import './styles.css';",
-    "import { Home } from './pages/Home.js';",
+    conns && "import { initConnectors } from './connectors/index.js';",
+    f.theme && "import { initTheme } from './lib/theme.js';",
+    f.toasts && "import { mountToaster } from './lib/toast.js';",
+    f.errorBoundary && "import { mountSafely } from './lib/errors.js';",
+    router ? "import { startRouter } from './router.js';" : "import { Home } from './pages/Home.js';",
     '',
-    "document.getElementById('root').append(...Home());",
+    conns && 'initConnectors();',
+    f.theme && 'initTheme();',
+    f.toasts && 'mountToaster();',
+    "const root = document.getElementById('root');",
+    f.errorBoundary ? `mountSafely(root, () => ${render});` : `${render};`,
     '',
   );
 }
@@ -284,11 +476,13 @@ function jsSession(kind: 'store' | 'zustand-vanilla'): string {
 
 function apiClient(g: GenContext): string {
   const ts = g.react;
-  const useAxios = g.s.fetching === 'axios' || (g.s.fetching === 'tanstack-query' && g.s.http === 'axios');
+  const useAxios = g.s.fetching === 'axios' || ((g.s.fetching === 'tanstack-query' || g.s.fetching === 'swr') && g.s.http === 'axios');
+  const auth = activeConnectors(g.s).some((c) => c.cat.id === 'auth');
   const sig = ts ? 'export async function request<T>(path: string, { method = \'GET\', body }: RequestOptions = {}): Promise<T>' : "export async function request(path, { method = 'GET', body } = {})";
   return lines(
     useAxios && "import axios from 'axios';",
-    useAxios && '',
+    auth && `import { getAccessToken } from '../connectors/auth${ts ? '' : '.js'}';`,
+    (useAxios || auth) && '',
     '/** The preview has no backend. While this is true, calls are answered by ./mock. */',
     'export const USE_MOCKS = true;',
     '',
@@ -299,11 +493,13 @@ function apiClient(g: GenContext): string {
     useAxios && "export const client = axios.create({ baseURL: BASE_URL, headers: { 'Content-Type': 'application/json' } });",
     useAxios && '',
     `${sig} {`,
-    useAxios && `  const response = await client.request${ts ? '<T>' : ''}({ url: path, method, data: body });`,
+    auth && '  const token = await getAccessToken();',
+    auth && `  const authHeader${ts ? ': Record<string, string>' : ''} = token ? { Authorization: \`Bearer \${token}\` } : {};`,
+    useAxios && `  const response = await client.request${ts ? '<T>' : ''}({ url: path, method, data: body${auth ? ', headers: authHeader' : ''} });`,
     useAxios && '  return response.data;',
     !useAxios && '  const response = await fetch(BASE_URL + path, {',
     !useAxios && '    method,',
-    !useAxios && "    headers: { 'Content-Type': 'application/json' },",
+    !useAxios && `    headers: { 'Content-Type': 'application/json'${auth ? ', ...authHeader' : ''} },`,
     !useAxios && '    body: body === undefined ? undefined : JSON.stringify(body),',
     !useAxios && '  });',
     !useAxios && '  if (!response.ok) throw new Error(`Request failed with ${response.status}`);',

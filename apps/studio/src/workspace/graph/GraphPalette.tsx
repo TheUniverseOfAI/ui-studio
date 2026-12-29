@@ -2,6 +2,7 @@
 import { useState, type ReactNode } from 'react';
 import { Dialog } from '../../components/Dialog';
 import { SECTIONS } from '../../lib/blocks/registry';
+import { activeConnectors } from '../../lib/connectors/catalog';
 import type { Stack } from '../../lib/stack';
 import { GRAPH_DRAG } from './GraphCanvas';
 import { KIND } from './GraphNodeCard';
@@ -39,8 +40,21 @@ function Item({ item, color, letter, children, onAdd }: { item: PaletteItem; col
 }
 
 export function GraphPalette({ stack, onAdd, onTidy }: { stack: Stack; onAdd: (item: PaletteItem) => void; onTidy: () => void }) {
-  const tq = stack.type === 'react' && stack.fetching === 'tanstack-query';
-  const storeLabel = stack.type === 'react' ? (stack.state === 'zustand' ? 'Zustand store' : 'Context store') : stack.state === 'zustand-vanilla' ? 'Zustand vanilla store' : stack.state === 'store' ? 'Built-in store' : null;
+  const tq = stack.type === 'react' && (stack.fetching === 'tanstack-query' || stack.fetching === 'swr');
+  const storeLabel =
+    stack.type === 'react'
+      ? stack.state === 'zustand'
+        ? 'Zustand store'
+        : stack.state === 'redux'
+          ? 'Redux slice'
+          : stack.state === 'context'
+            ? 'Context store'
+            : null
+      : stack.state === 'zustand-vanilla'
+        ? 'Zustand vanilla store'
+        : stack.state === 'store'
+          ? 'Built-in store'
+          : null;
   const client = stack.fetching === 'axios' || (tq && stack.http === 'axios') ? 'Axios' : 'fetch';
   return (
     <aside className="ws-left gpal" aria-label="Graph palette">
@@ -65,7 +79,7 @@ export function GraphPalette({ stack, onAdd, onTidy }: { stack: Stack; onAdd: (i
       <div className="eyebrow">Data</div>
       <ul className="gpal-list">
         <Item item={{ type: 'api' }} color={KIND.api.color} letter={tq ? 'Q' : 'A'} onAdd={onAdd}>
-          {tq ? 'Query or mutation (TanStack)' : `API call (${client})`}
+          {tq ? `Query or mutation (${stack.fetching === 'swr' ? 'SWR' : 'TanStack'})` : `API call (${client})`}
         </Item>
       </ul>
       <div className="eyebrow">Flow</div>
@@ -73,7 +87,20 @@ export function GraphPalette({ stack, onAdd, onTidy }: { stack: Stack; onAdd: (i
         <Item item={{ type: 'route' }} color={KIND.route.color} letter="R" onAdd={onAdd}>
           Route
         </Item>
-        <li className="text-xs text-muted">Events come from your forms: a form's submit shows up as an event node.</li>
+        <li className="text-xs text-muted">Events: select a component and add a click event to one of its buttons or links. A form's submit shows up as an event on its own.</li>
+        <li className="text-xs text-muted">Pages: add them in the Pages list on the Canvas. Each page gets a route node that opens it.</li>
+      </ul>
+      <div className="eyebrow">Connectors</div>
+      <ul className="gpal-list">
+        {activeConnectors(stack).length ? (
+          activeConnectors(stack).map(({ cat, provider }) => (
+            <li key={cat.id} className="text-xs">
+              <b>{cat.title}</b> · {provider.label}
+            </li>
+          ))
+        ) : (
+          <li className="text-xs text-muted">No connectors chosen at setup. Each one shows up as a node you can wire.</li>
+        )}
       </ul>
       <p className="text-xs text-muted">Drag onto the graph, then draw a wire from a node's right edge to another node. Every wire is written as code.</p>
       <button type="button" className="btn btn-outline btn-sm" onClick={onTidy}>

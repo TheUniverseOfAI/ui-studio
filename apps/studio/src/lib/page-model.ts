@@ -5,7 +5,7 @@
  * when you edit the code, so both stay in sync. Code outside the region is left alone.
  */
 import { rel } from './codegen';
-import type { Stack } from './stack';
+import { compExt, type Stack } from './stack';
 
 export interface BlockInstance {
   id: string;
@@ -21,12 +21,19 @@ export interface PageModel {
 
 export const emptyPage = (): PageModel => ({ name: 'Home', blocks: [] });
 
-export function pageFilePath(s: Pick<Stack, 'type'>): string {
-  return s.type === 'react' ? 'src/pages/Home.tsx' : 'src/pages/Home.js';
+type Lang = Pick<Stack, 'type' | 'lang'>;
+
+export function pageFilePath(s: Lang, name = 'Home'): string {
+  return `src/pages/${name}.${compExt(s)}`;
 }
 
-export function blockFilePath(s: Pick<Stack, 'type'>, component: string): string {
-  return `src/blocks/${component}.${s.type === 'react' ? 'tsx' : 'js'}`;
+/** The page a page file belongs to, e.g. src/pages/About.tsx -> About. */
+export function pageNameOf(path: string): string | null {
+  return path.match(/^src\/pages\/([A-Z]\w*)\.(tsx|jsx|js)$/)?.[1] ?? null;
+}
+
+export function blockFilePath(s: Lang, component: string): string {
+  return `src/blocks/${component}.${compExt(s)}`;
 }
 
 const START = 'canvas:start';
@@ -39,7 +46,7 @@ function jsxAttr(key: string, value: string): string {
   return SAFE_ATTR.test(value) ? `${key}="${value}"` : `${key}={${JSON.stringify(value)}}`;
 }
 
-export function renderRegion(s: Pick<Stack, 'type'>, page: PageModel, indent: string): string[] {
+export function renderRegion(s: Lang, page: PageModel, indent: string): string[] {
   if (s.type === 'react')
     return page.blocks.map((b) => {
       const attrs = Object.entries(b.props).map(([k, v]) => jsxAttr(k, v));
@@ -51,14 +58,14 @@ export function renderRegion(s: Pick<Stack, 'type'>, page: PageModel, indent: st
   });
 }
 
-function importLine(s: Pick<Stack, 'type'>, component: string, pageFile: string): string {
+function importLine(s: Lang, component: string, pageFile: string): string {
   const target = blockFilePath(s, component);
   return `import { ${component} } from '${rel(pageFile, target, s.type === 'js')}';`;
 }
 
 /** Writes a fresh page file for the model. */
-export function renderPageFile(s: Pick<Stack, 'type'>, page: PageModel): string {
-  const file = pageFilePath(s);
+export function renderPageFile(s: Lang, page: PageModel): string {
+  const file = pageFilePath(s, page.name);
   const components = [...new Set(page.blocks.map((b) => b.component))];
   const imports = components.map((c) => importLine(s, c, file));
   if (s.type === 'react') {
@@ -97,8 +104,8 @@ export function renderPageFile(s: Pick<Stack, 'type'>, page: PageModel): string 
  * region and adds or removes the import lines UI Studio wrote. Anything else
  * you added stays. Falls back to a fresh file when the markers are gone.
  */
-export function updatePageFile(s: Pick<Stack, 'type'>, source: string, page: PageModel, knownComponents: string[]): string {
-  const file = pageFilePath(s);
+export function updatePageFile(s: Lang, source: string, page: PageModel, knownComponents: string[]): string {
+  const file = pageFilePath(s, page.name);
   const all = source.split('\n');
   const start = all.findIndex((l) => l.includes(START));
   const end = all.findIndex((l, i) => i > start && l.includes(END));
@@ -129,7 +136,7 @@ export type ParseResult = { ok: true; blocks: Omit<BlockInstance, 'id'>[] } | { 
 const unescapeJson = (raw: string) => JSON.parse(raw) as string;
 
 /** Reads the block list back out of a page file. */
-export function parsePageFile(s: Pick<Stack, 'type'>, source: string): ParseResult {
+export function parsePageFile(s: Lang, source: string): ParseResult {
   const all = source.split('\n');
   const start = all.findIndex((l) => l.includes(START));
   const end = all.findIndex((l, i) => i > start && l.includes(END));

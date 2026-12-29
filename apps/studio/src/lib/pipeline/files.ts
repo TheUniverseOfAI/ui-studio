@@ -8,7 +8,7 @@
  * them. Config files are written only when missing, so your changes stay.
  */
 import type { Project } from '../project';
-import type { Stack } from '../stack';
+import { isTs, type Stack } from '../stack';
 import type { Files } from '../templates';
 import { ENV_LABEL } from './catalog';
 import { usedEnvironments } from './model';
@@ -54,9 +54,9 @@ export function packagePatch(pl: Pipeline, stack: Stack): PackagePatch {
   if (lint?.settings.eslint) {
     scripts.lint = 'eslint .';
     for (const p of ['eslint', '@eslint/js', 'globals'] as const) dev[p] = PIPELINE_PINS[p];
-    if (stack.type === 'react') for (const p of ['typescript-eslint', 'eslint-plugin-react-hooks'] as const) dev[p] = PIPELINE_PINS[p];
+    if (stack.type === 'react') for (const p of isTs(stack) ? (['typescript-eslint', 'eslint-plugin-react-hooks'] as const) : (['eslint-plugin-react-hooks'] as const)) dev[p] = PIPELINE_PINS[p];
   }
-  if (lint?.settings.types && stack.type === 'react') scripts.typecheck = 'tsc --noEmit';
+  if (lint?.settings.types && isTs(stack)) scripts.typecheck = 'tsc --noEmit';
   if (lint?.settings.prettier) {
     scripts['format:check'] = 'prettier --check .';
     dev.prettier = PIPELINE_PINS.prettier;
@@ -102,6 +102,28 @@ export function patchPackageJson(source: string, patch: PackagePatch): { content
 
 function eslintConfig(stack: Stack): string {
   const ignores = "globalIgnores(['dist', 'coverage', 'playwright-report', 'test-results'])";
+  if (stack.type === 'react' && !isTs(stack))
+    return [
+      "import js from '@eslint/js';",
+      "import { defineConfig, globalIgnores } from 'eslint/config';",
+      "import reactHooks from 'eslint-plugin-react-hooks';",
+      "import globals from 'globals';",
+      '',
+      '// Written by UI Studio for the Lint stage. Change the rules freely; UI Studio will not overwrite this file.',
+      'export default defineConfig([',
+      `  ${ignores},`,
+      '  {',
+      "    files: ['**/*.{js,jsx}'],",
+      '    extends: [js.configs.recommended, reactHooks.configs.flat.recommended],',
+      '    languageOptions: { ecmaVersion: 2022, sourceType: \'module\', globals: globals.browser, parserOptions: { ecmaFeatures: { jsx: true } } },',
+      '  },',
+      '  {',
+      "    files: ['*.config.js', 'e2e/**'],",
+      '    languageOptions: { globals: globals.node },',
+      '  },',
+      ']);',
+      '',
+    ].join('\n');
   if (stack.type === 'react')
     return [
       "import js from '@eslint/js';",
@@ -227,7 +249,7 @@ function sonarProperties(s: Stage, projectName: string, stack: Stack, coverage: 
     ...(s.settings.server === 'cloud' ? [`sonar.organization=${s.settings.organization || 'your-organization'}`] : []),
     `sonar.projectName=${projectName.replace(/[\r\n]/g, ' ')}`,
     'sonar.sources=src',
-    `sonar.exclusions=**/*.test.${stack.type === 'react' ? '{ts,tsx}' : 'js'},src/api/mock.*`,
+    `sonar.exclusions=**/*.test.${isTs(stack) ? '{ts,tsx}' : stack.type === 'react' ? '{js,jsx}' : 'js'},src/api/mock.*`,
     ...(coverage ? ['sonar.javascript.lcov.reportPaths=coverage/lcov.info'] : []),
     '',
   ].join('\n');
@@ -483,7 +505,7 @@ export function setupSteps(pl: Pipeline, stack: Stack): { title: string; detail:
   if (e2e?.settings.visual)
     steps.push({ title: 'Make the first screenshots', detail: `Screenshot tests compare against approved images in e2e/. Make them on Linux (for example in the Playwright Docker image) with \`${pm.exec('playwright test --update-snapshots')}\` and commit them.` });
   if (on(pl, 'release') && pl.rollback) steps.push({ title: 'Rolling back', detail: 'Actions > the rollback workflow > Run workflow. Leave the release empty to go back one release, or give a release name from the release list.' });
-  if (stack.type === 'js' && lint?.settings.types) steps.push({ title: 'No TypeScript check', detail: 'Pure JavaScript projects run ESLint only.' });
+  if (!isTs(stack) && lint?.settings.types) steps.push({ title: 'No TypeScript check', detail: 'JavaScript projects run ESLint only.' });
   return steps;
 }
 
@@ -515,7 +537,7 @@ export function generatedFiles(pl: Pipeline, stack: Stack, projectName: string):
 /** Config files written only when missing. */
 export function configFiles(pl: Pipeline, stack: Stack, projectName: string): Files {
   const out: Files = {};
-  const ts = stack.type === 'react';
+  const ts = isTs(stack);
   const lint = on(pl, 'lint');
   if (lint?.settings.eslint) out['eslint.config.js'] = eslintConfig(stack);
   const e2e = on(pl, 'e2e');

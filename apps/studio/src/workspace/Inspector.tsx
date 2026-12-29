@@ -5,7 +5,8 @@ import { blockFilePath, pageFilePath, type BlockInstance } from '../lib/page-mod
 import { pinnedPackages } from '../lib/pinning';
 import type { Project } from '../lib/project';
 import { describeStack } from '../lib/stack';
-import { IconCode, IconDown, IconTrash, IconUp } from '../components/Icons';
+import { IconCode, IconCopy, IconDown, IconTrash, IconUp } from '../components/Icons';
+import { getPage } from '../lib/project';
 import { sectionTitle } from './Layers';
 
 /** A text field that edits locally and saves after a short pause, so typing stays smooth. */
@@ -28,10 +29,14 @@ interface Props {
   onProp: (name: string, value: string) => void;
   onMove: (to: number) => void;
   onRemove: () => void;
+  onDuplicate?: () => void;
   onOpenFile: (path: string) => void;
+  pageName?: string;
 }
 
-export function Inspector({ project, block, index, onProp, onMove, onRemove, onOpenFile }: Props) {
+export function Inspector({ project, block, index, onProp, onMove, onRemove, onDuplicate, onOpenFile, pageName = 'Home' }: Props) {
+  const page = getPage(project, pageName);
+  const pageFile = pageFilePath(project.stack, page.name);
   if (!block) {
     const pkgs = pinnedPackages(project.stack).filter((p) => !p.dev);
     return (
@@ -40,7 +45,7 @@ export function Inspector({ project, block, index, onProp, onMove, onRemove, onO
           <span className="node-icon" style={{ background: 'color-mix(in srgb, var(--gc-tool) 18%, transparent)', color: 'var(--gc-tool)' }}>
             P
           </span>
-          <span className="font-semibold">Page: Home</span>
+          <span className="font-semibold">Page: {page.name}</span>
           <span className="badge" style={{ marginLeft: 'auto' }}>
             Page
           </span>
@@ -48,13 +53,13 @@ export function Inspector({ project, block, index, onProp, onMove, onRemove, onO
         <div className="insp-body">
           <div>
             <span className="label">File</span>
-            <button type="button" className="link-btn mono text-xs" onClick={() => onOpenFile(pageFilePath(project.stack))}>
-              {pageFilePath(project.stack)}
+            <button type="button" className="link-btn mono text-xs" onClick={() => onOpenFile(pageFile)}>
+              {pageFile}
             </button>
           </div>
           <div>
             <span className="label">Blocks</span>
-            <span className="text-sm">{project.page.blocks.length === 0 ? 'None yet' : project.page.blocks.length}</span>
+            <span className="text-sm">{page.blocks.length === 0 ? 'None yet' : page.blocks.length}</span>
           </div>
           <div>
             <span className="label">Stack</span>
@@ -81,7 +86,7 @@ export function Inspector({ project, block, index, onProp, onMove, onRemove, onO
   const def = SECTIONS[block.component];
   const wiring = def ? def.wiring(gen(project.stack)) : [];
   const file = blockFilePath(project.stack, block.component);
-  const total = project.page.blocks.length;
+  const total = page.blocks.length;
   return (
     <aside className="ws-right" aria-label="Inspector">
       <div className="insp-head">
@@ -145,9 +150,15 @@ export function Inspector({ project, block, index, onProp, onMove, onRemove, onO
           <button type="button" className="btn btn-ghost btn-sm btn-icon" aria-label="Move down" title="Move down" disabled={index >= total - 1} onClick={() => onMove(index + 2)}>
             <IconDown />
           </button>
+          {onDuplicate && (
+            <button type="button" className="btn btn-ghost btn-sm" onClick={onDuplicate}>
+              <IconCopy />
+              Duplicate
+            </button>
+          )}
           <button type="button" className="btn btn-danger btn-sm" style={{ marginLeft: 'auto' }} onClick={onRemove}>
             <IconTrash />
-            Remove
+            Delete
           </button>
         </div>
         <p className="mono text-xs text-muted">{file}</p>

@@ -4,7 +4,6 @@
  * stack variant. Removing a wire puts the file back exactly as it was.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { LIBRARY } from '../src/lib/blocks/registry';
 import { createEsbuildBundler, type Bundler } from '../src/lib/bundler';
 import { analyzeProject } from '../src/lib/graph/analyze';
 import { PAGE_PREVIEW, galleryFiles } from '../src/lib/graph/gallery';
@@ -14,10 +13,10 @@ import { runtimeTarget } from '../src/lib/pinning';
 import { createProject, editFile, insertSections, moveBlock, sampleProject, type Project } from '../src/lib/project';
 import { allStacks, describeStack, type Stack } from '../src/lib/stack';
 import { entryFile } from '../src/lib/templates';
-import { runInDom, sleep } from './helpers';
+import { M1_BLOCKS, runInDom, sleep } from './helpers';
 import { typecheck } from './typecheck-helper';
 
-const everyBlock = LIBRARY.flatMap((b) => b.sections);
+const everyBlock = M1_BLOCKS;
 const projectWithAll = (s: Stack): Project => insertSections(createProject('Acme', s), everyBlock).project;
 const ids = (p: Project) => analyzeProject(p).nodes.map((n) => n.id);
 const edge = (p: Project, id: string) => analyzeProject(p).edges.find((e) => e.id === id);
@@ -63,7 +62,7 @@ describe('the graph is read from code', () => {
     it(`speaks the stack: ${describeStack(s)}, ${s.forms}`, () => {
       const g = analyzeProject(projectWithAll(s));
       const byId = Object.fromEntries(g.nodes.map((n) => [n.id, n]));
-      const tq = s.type === 'react' && s.fetching === 'tanstack-query';
+      const tq = s.type === 'react' && (s.fetching === 'tanstack-query' || s.fetching === 'swr');
       expect(byId['api:getFeatures'].badge).toBe(tq ? 'query' : 'GET call');
       expect(byId['api:signIn'].badge).toBe(tq ? 'mutation' : 'call');
       expect(byId['api:sendMessage'].badge).toBe(tq ? 'mutation' : 'call');
@@ -71,7 +70,7 @@ describe('the graph is read from code', () => {
       expect(byId.client.badge).toBe(axios ? 'Axios' : 'fetch');
       for (const c of ['TopBar', 'Hero', 'FeatureCards', 'Footer', 'ContactForm', 'SignIn']) expect(byId[`comp:${c}`], c).toBeDefined();
       expect(byId['event:ContactForm:submit']).toBeDefined();
-      const flavor = { zustand: 'Zustand', context: 'Context', store: 'Store', 'zustand-vanilla': 'Zustand vanilla', none: '' }[s.state];
+      const flavor = { zustand: 'Zustand', context: 'Context', store: 'Store', 'zustand-vanilla': 'Zustand vanilla', redux: 'Redux', none: '' }[s.state];
       if (hasStore(s)) expect(byId['store:session'].badge).toBe(flavor);
       else expect(g.nodes.some((n) => n.kind === 'store')).toBe(false);
       const e = new Set(g.edges.map((x) => x.id));
@@ -155,7 +154,7 @@ describe('wiring in the graph writes code', () => {
       p = ok(connect(p, 'api:signIn', 'store:cart'));
       p = ok(connect(p, 'api:signIn', 'route:dashboard'));
       const file = blockFile(s, 'Hero');
-      const tq = s.type === 'react' && s.fetching === 'tanstack-query';
+      const tq = s.type === 'react' && (s.fetching === 'tanstack-query' || s.fetching === 'swr');
       // Use the wired values the way you would: a button that calls, and a line that shows the store.
       const edited =
         s.type === 'react'

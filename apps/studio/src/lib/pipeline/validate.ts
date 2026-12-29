@@ -1,5 +1,5 @@
 /** Problems in a pipeline, worded for the person editing it. Errors mean the workflow would fail or never run. */
-import type { Stack } from '../stack';
+import { isTs, type Stack } from '../stack';
 import { ENV_LABEL } from './catalog';
 import { JOB_ID, byId, dependsOn, effectiveNeeds, envFor, runsOnMap } from './model';
 import type { Pipeline, PipelineProblem, Stage } from './types';
@@ -56,8 +56,8 @@ export function validatePipeline(pl: Pipeline, stack: Stack): PipelineProblem[] 
     }
     switch (s.kind) {
       case 'lint':
-        if (!s.settings.eslint && !(s.settings.types && stack.type === 'react') && !s.settings.prettier) warn('Lint and types has every check off, so it does nothing.', s.id);
-        if (s.settings.types && stack.type === 'js') warn('Pure JavaScript projects have no TypeScript check; only ESLint runs.', s.id);
+        if (!s.settings.eslint && !(s.settings.types && isTs(stack)) && !s.settings.prettier) warn('Lint and types has every check off, so it does nothing.', s.id);
+        if (s.settings.types && !isTs(stack)) warn('JavaScript projects have no TypeScript check; only ESLint runs.', s.id);
         break;
       case 'sonar':
         if (!s.settings.projectKey?.trim()) err('The SonarQube gate needs a project key.', s.id);

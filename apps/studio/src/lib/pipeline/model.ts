@@ -2,7 +2,7 @@
  * Pipeline operations. All pure: each takes a pipeline and returns a new one,
  * so the store, the editor and the tests share them.
  */
-import type { Stack } from '../stack';
+import { isTs, pmOf, type Stack } from '../stack';
 import { KINDS, defaultName } from './catalog';
 import type { EnvId, Environment, Pipeline, RunsOn, Stage, StageKind, StageSettings } from './types';
 
@@ -36,7 +36,7 @@ export function defaultPipeline(stack: Stack): Pipeline {
     version: 1,
     name: 'UI Studio pipeline',
     triggers: { pullRequest: true, pushMain: true, manual: true, branch: 'main' },
-    packageManager: 'npm',
+    packageManager: pmOf(stack),
     node: '22',
     awsRegion: 'us-east-1',
     terraform: true,
@@ -44,7 +44,7 @@ export function defaultPipeline(stack: Stack): Pipeline {
     environments: ENVIRONMENTS.map((e) => ({ ...e })),
     stages: [
       stage('install', 'install', []),
-      stage('lint', 'lint', ['install'], {}, { types: stack.type === 'react' }),
+      stage('lint', 'lint', ['install'], {}, { types: isTs(stack) }),
       stage('unit', 'unit', ['install']),
       stage('sonar', 'sonar', ['unit']),
       stage('e2e', 'e2e', ['install']),

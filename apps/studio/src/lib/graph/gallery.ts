@@ -6,10 +6,11 @@
  */
 import { defaultProps } from '../blocks/registry';
 import { pageFilePath, type PageModel } from '../page-model';
-import type { Stack } from '../stack';
+import { compExt, type Stack } from '../stack';
+import { adaptCode } from '../to-js';
 import { componentFiles } from './analyze';
 
-export const ORIGINAL_PAGE = (s: Pick<Stack, 'type'>) => (s.type === 'react' ? 'src/pages/HomeOriginal.tsx' : 'src/pages/HomeOriginal.js');
+export const ORIGINAL_PAGE = (s: Pick<Stack, 'type' | 'lang'>) => `src/pages/HomeOriginal.${compExt(s)}`;
 
 /** Name the frame uses for the whole page. */
 export const PAGE_PREVIEW = '__page';
@@ -59,5 +60,5 @@ export function galleryFiles(files: Record<string, string>, stack: Stack, page: 
       '',
     ].join('\n');
   }
-  return { ...files, [ORIGINAL_PAGE(stack)]: files[pagePath] ?? '', [pagePath]: switcher };
+  return { ...files, [ORIGINAL_PAGE(stack)]: files[pagePath] ?? '', [pagePath]: react ? adaptCode(stack, switcher) : switcher };
 }

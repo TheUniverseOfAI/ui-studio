@@ -26,6 +26,8 @@ const EDGE_COLOR: Record<GraphEdge['kind'], string> = {
   submit: 'var(--gc-ctl)',
   onSuccess: 'var(--gc-fn)',
   via: 'var(--gc-human)',
+  click: 'var(--gc-ctl)',
+  opens: 'var(--gc-border-strong)',
 };
 
 interface Props {
@@ -105,7 +107,7 @@ export function GraphCanvas(props: Props) {
           animated: on && e.kind !== 'renders',
           label: on || e.kind === 'onSuccess' ? e.label : undefined,
           className: `gedge gedge-${e.origin}${related.size && !on ? ' is-dim' : ''}${isSel ? ' is-selected' : ''}`,
-          style: { stroke: isSel ? 'var(--gc-primary)' : color, strokeWidth: isSel ? 2.5 : on ? 2 : 1.5, strokeDasharray: e.kind === 'renders' || e.kind === 'via' ? '5 4' : undefined },
+          style: { stroke: isSel ? 'var(--gc-primary)' : color, strokeWidth: isSel ? 2.5 : on ? 2 : 1.5, strokeDasharray: e.kind === 'renders' || e.kind === 'via' || e.kind === 'opens' ? '5 4' : undefined },
           markerEnd: { type: MarkerType.ArrowClosed, color: isSel ? 'var(--gc-primary)' : color, width: 16, height: 16 },
           ariaLabel: `${e.label} wire from ${e.source} to ${e.target}`,
           focusable: true,

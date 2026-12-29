@@ -40,6 +40,9 @@ export const IconClose = make(['M4 4l8 8', 'M12 4l-8 8']);
 export const IconEye = make(['M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8z', 'M8 10a2 2 0 1 0 0-4 2 2 0 0 0 0 4z']);
 export const IconPointer = make('M3 2.5l9 4.5-4 1-1 4z');
 export const IconCopy = make(['M5.5 5.5h8v8h-8z', 'M10.5 5.5v-3h-8v8h3']);
+export const IconUndo = make(['M5 3.5 2 6.5l3 3', 'M2.5 6.5H10a3.5 3.5 0 0 1 0 7H7']);
+export const IconRedo = make(['M11 3.5l3 3-3 3', 'M13.5 6.5H6a3.5 3.5 0 0 0 0 7h3']);
+export const IconPage = make(['M4 1.5h8v13H4z', 'M6 5h4', 'M6 8h4', 'M6 11h2']);
 
 export function Logo({ size = 24 }: { size?: number }) {
   return (

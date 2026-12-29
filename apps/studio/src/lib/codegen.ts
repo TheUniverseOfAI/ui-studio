@@ -1,4 +1,4 @@
-import type { Stack } from './stack';
+import { hasRouter, type Stack } from './stack';
 
 /** Joins lines, dropping false, null and undefined, so templates can use inline conditions. */
 export function lines(...parts: (string | false | null | undefined)[]): string {
@@ -17,7 +17,14 @@ export interface GenContext {
   /** React 18 and 19 have useId; React 17 gets a small stand-in. */
   hasUseId: boolean;
   tq: boolean;
+  /** SWR for data fetching (React). */
+  swr: boolean;
+  /** The project has a router, so links are #/path routes instead of #anchors. */
+  router: boolean;
 }
+
+/** A link target: a route (#/pricing) in projects with a router, an anchor (#pricing) otherwise. Empty means home or top. */
+export const link = (g: GenContext, slug: string) => (g.router ? `#/${slug}` : `#${slug || 'top'}`);
 
 export function gen(s: Stack): GenContext {
   const react = s.type === 'react';
@@ -29,6 +36,8 @@ export function gen(s: Stack): GenContext {
     pendingFlag: s.react === '17' ? 'isLoading' : 'isPending',
     hasUseId: s.react !== '17',
     tq: react && s.fetching === 'tanstack-query',
+    swr: react && s.fetching === 'swr',
+    router: hasRouter(s),
   };
 }
 

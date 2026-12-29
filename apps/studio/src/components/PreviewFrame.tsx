@@ -42,6 +42,8 @@ interface Props extends PreviewEvents {
   check?: boolean;
   /** Renders one component instead of the page, for graph node previews. */
   gallery?: string;
+  /** Address hash to open the preview at, e.g. #/pricing, so the Canvas shows the page being edited. */
+  hash?: string;
   className?: string;
 }
 
@@ -65,12 +67,13 @@ export function assetText(path: string): Promise<string> {
 }
 
 export function PreviewFrame(props: Props) {
-  const { target, run, theme, checkId, labels = [], selectable = false, selectedIndex = null, autoHeight = false, minHeight = 360, title, check = true, gallery, className } = props;
+  const { target, run, theme, checkId, labels = [], selectable = false, selectedIndex = null, autoHeight = false, minHeight = 360, title, check = true, gallery, className, hash } = props;
   const ref = useRef<HTMLIFrameElement>(null);
   const [ready, setReady] = useState(false);
   const [height, setHeight] = useState(minHeight);
   const events = useRef<PreviewEvents>(props);
   events.current = props;
+  const sentKey = useRef('');
   const sentRun = useRef(0);
   const sentCheck = useRef(0);
 
@@ -135,13 +138,15 @@ export function PreviewFrame(props: Props) {
 
   // Send a new build once the frame is ready.
   useEffect(() => {
-    if (!ready || !run || sentRun.current === run.id) return;
+    const key = `${run?.id}:${hash ?? ''}`;
+    if (!ready || !run || sentKey.current === key) return;
+    sentKey.current = key;
     sentRun.current = run.id;
     sentCheck.current = run.id;
-    post({ type: 'run', runId: run.id, code: run.code, css: run.css, theme, labels, selectable, check, gallery: gallery ?? null, axeOptions: AXE_RUN_OPTIONS });
+    post({ type: 'run', runId: run.id, code: run.code, css: run.css, theme, labels, selectable, check, gallery: gallery ?? null, hash: hash ?? null, axeOptions: AXE_RUN_OPTIONS });
     if (selectedIndex != null) post({ type: 'select', index: selectedIndex });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, run]);
+  }, [ready, run, hash]);
 
   useEffect(() => {
     if (ready) post({ type: 'theme', theme });

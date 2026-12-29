@@ -1,5 +1,8 @@
 /** Details for the selected node or wire, with the code it stands for. */
-import type { Project } from '../../lib/project';
+import { useState } from 'react';
+import { clickTargets, readStores } from '../../lib/graph/analyze';
+import { addEvent, setStepSetter, type WireResult } from '../../lib/graph/wiring';
+import { allPages, type Project } from '../../lib/project';
 import type { GraphEdge, ProjectGraph } from '../../lib/graph/types';
 import { IconCode, IconTrash } from '../../components/Icons';
 import { KIND, NodeIcon } from './GraphNodeCard';
@@ -13,6 +16,8 @@ const EDGE_TEXT: Record<GraphEdge['kind'], string> = {
   submit: 'The form fires its submit event.',
   onSuccess: 'After the call succeeds, this step runs with the data it returned.',
   via: 'The call goes through the project’s HTTP client.',
+  click: 'A button or link in the component fires this event when it is clicked.',
+  opens: 'The router shows this page at this route. Change it in the router file, or rename the page in the Pages list.',
 };
 
 const ORIGIN_TEXT: Record<GraphEdge['origin'], string> = {
@@ -45,9 +50,70 @@ interface Props {
   onSelect: (s: GraphSelection) => void;
   /** Compact strip for the Split view instead of a side panel. */
   strip?: boolean;
+  /** Runs a graph change on the project and reports it. */
+  onOp?: (op: (p: Project) => WireResult, select?: string) => void;
 }
 
-export function GraphInspector({ project, graph, selection, onReveal, onRemoveEdge, onSelect, strip }: Props) {
+/** Picks which store setter a success step calls. */
+function SetterPicker({ project, edge, onOp }: { project: Project; edge: GraphEdge; onOp: NonNullable<Props['onOp']> }) {
+  const store = readStores(project.files).find((s) => s.id === edge.target);
+  const current = edge.label.replace(/^then /, '');
+  if (!store || store.setters.length < 2) return null;
+  return (
+    <label className="field">
+      <span className="label">Setter it calls</span>
+      <select className="input" value={current} onChange={(e) => onOp((p) => setStepSetter(p, edge, e.target.value), edge.id)}>
+        {store.setters.map((st) => (
+          <option key={st}>{st}</option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+/** Adds a click event to one of a component's buttons or links. */
+function AddEvent({ project, component, file, onOp }: { project: Project; component: string; file: string; onOp: NonNullable<Props['onOp']> }) {
+  const targets = clickTargets(project.files[file] ?? '', project.stack.type === 'js').filter((t) => !t.handler);
+  const [index, setIndex] = useState(0);
+  const [name, setName] = useState('');
+  if (!targets.length) return null;
+  const pick = targets.find((t) => t.index === index) ?? targets[0];
+  const clean = name.trim().replace(/[^A-Za-z0-9]/g, '');
+  const eventName = clean ? (/^on[A-Z]/.test(clean) ? clean : `on${clean[0].toUpperCase()}${clean.slice(1)}`) : '';
+  return (
+    <form
+      className="gform"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!eventName) return;
+        onOp((p) => addEvent(p, component, pick.index, name), `event:${component}:${eventName}`);
+        setName('');
+      }}
+    >
+      <span className="label">Add a click event</span>
+      <label className="field">
+        <span className="text-xs text-muted">Button or link</span>
+        <select className="input" value={pick.index} onChange={(e) => setIndex(Number(e.target.value))}>
+          {targets.map((t) => (
+            <option key={t.index} value={t.index}>
+              {t.tag === 'a' ? 'Link' : 'Button'}: {t.text}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="field">
+        <span className="text-xs text-muted">Event name</span>
+        <input className="input mono" value={name} onChange={(e) => setName(e.target.value)} placeholder="startClick" />
+      </label>
+      <button type="submit" className="btn btn-outline btn-sm" disabled={!eventName}>
+        Add event
+      </button>
+      <p className="text-xs text-muted">Then wire the event to a call, a route, analytics or a toast. Each wire is a step in its handler.</p>
+    </form>
+  );
+}
+
+export function GraphInspector({ project, graph, selection, onReveal, onRemoveEdge, onSelect, strip, onOp }: Props) {
   const node = selection?.type === 'node' ? graph.nodes.find((n) => n.id === selection.id) : undefined;
   const edge = selection?.type === 'edge' ? graph.edges.find((e) => e.id === selection.id) : undefined;
   const name = (id: string) => graph.nodes.find((n) => n.id === id)?.label ?? id;
@@ -114,6 +180,7 @@ export function GraphInspector({ project, graph, selection, onReveal, onRemoveEd
             </button>
           </p>
           <p className="text-sm text-muted">{EDGE_TEXT[edge.kind]}</p>
+          {onOp && edge.origin === 'region' && edge.kind === 'onSuccess' && edge.target.startsWith('store:') && <SetterPicker key={edge.id} project={project} edge={edge} onOp={onOp} />}
           <p className="text-xs text-muted">{ORIGIN_TEXT[edge.origin]}</p>
           {edge.via.length > 0 && (
             <div>
@@ -145,7 +212,7 @@ export function GraphInspector({ project, graph, selection, onReveal, onRemoveEd
   }
 
   if (!node) {
-    const counts = (['component', 'store', 'api', 'route'] as const).map((k) => [k, graph.nodes.filter((n) => n.kind === k).length] as const);
+    const counts = (['page', 'component', 'store', 'api', 'route', 'connector'] as const).map((k) => [k, graph.nodes.filter((n) => n.kind === k).length] as const);
     return (
       <aside className="ws-right" aria-label="Graph details">
         <div className="insp-head">
@@ -156,7 +223,7 @@ export function GraphInspector({ project, graph, selection, onReveal, onRemoveEd
           <ul className="wiring">
             {counts.map(([k, c]) => (
               <li key={k}>
-                <b>{c}</b> {({ component: ['component', 'components'], store: ['store', 'stores'], api: ['API call', 'API calls'], route: ['route', 'routes'] } as const)[k][c === 1 ? 0 : 1]}
+                <b>{c}</b> {({ page: ['page', 'pages'], component: ['component', 'components'], store: ['store', 'stores'], api: ['API call', 'API calls'], route: ['route', 'routes'], connector: ['connector', 'connectors'] } as const)[k][c === 1 ? 0 : 1]}
               </li>
             ))}
             <li>
@@ -182,6 +249,9 @@ export function GraphInspector({ project, graph, selection, onReveal, onRemoveEd
               <li>Component to an API call: it loads (GET) or calls it.</li>
               <li>API call to a store or route: after it succeeds, save the data or go there.</li>
               <li>Page to a component: put the block on the page.</li>
+              <li>Component to a connector: use it there, for example analytics or payments.</li>
+              <li>Select a component to add a click event to a button or link, then wire the event to a call, route, analytics or a toast.</li>
+              <li>Routes open pages. Add pages in the Pages list on the Canvas.</li>
             </ul>
           </div>
         </div>
@@ -190,7 +260,8 @@ export function GraphInspector({ project, graph, selection, onReveal, onRemoveEd
   }
 
   const wires = graph.edges.filter((e) => e.source === node.id || e.target === node.id);
-  const block = node.component ? project.page.blocks.find((b) => b.component === node.component) : undefined;
+  const onPages = node.component ? allPages(project).filter((pg) => pg.blocks.some((b) => b.component === node.component)) : [];
+  const block = node.component ? onPages.flatMap((pg) => pg.blocks).find((b) => b.component === node.component) : undefined;
   return (
     <aside className="ws-right" aria-label="Node details">
       <div className="insp-head">
@@ -208,7 +279,7 @@ export function GraphInspector({ project, graph, selection, onReveal, onRemoveEd
               {d}
             </div>
           ))}
-          {node.kind === 'component' && <div className="text-sm">{block ? `On the page${project.page.blocks.filter((b) => b.component === node.component).length > 1 ? ', more than once' : ''}` : 'Not on the page. Wire the page to it to add it.'}</div>}
+          {node.kind === 'component' && <div className="text-sm">{block ? `On ${onPages.map((pg) => pg.name).join(', ')}` : 'Not on a page. Wire a page to it to add it.'}</div>}
         </div>
         {node.file && (
           <div>
@@ -245,6 +316,7 @@ export function GraphInspector({ project, graph, selection, onReveal, onRemoveEd
             </ul>
           )}
         </div>
+        {onOp && node.kind === 'component' && node.component && node.file && <AddEvent key={node.id} project={project} component={node.component} file={node.file} onOp={onOp} />}
         {node.file && (
           <button type="button" className="btn btn-outline" onClick={() => onReveal(node.file!, node.line)}>
             <IconCode size={14} /> Open code

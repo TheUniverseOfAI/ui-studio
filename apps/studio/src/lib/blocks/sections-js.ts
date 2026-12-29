@@ -1,7 +1,7 @@
 /** Pure JavaScript sources for the starter sections. Blocks are functions that return a DOM element. */
-import { lines, type GenContext } from '../codegen';
+import { lines, link, type GenContext } from '../codegen';
 
-export function topBar(): string {
+export function topBar(g: GenContext): string {
   return lines(
     "import { h } from '../lib/dom.js';",
     '',
@@ -11,16 +11,16 @@ export function topBar(): string {
     '  return h(',
     "    'header',",
     "    { class: 'ui-topbar' },",
-    "    h('a', { class: 'ui-topbar-brand', href: '#top' }, brand),",
-    "    h('nav', { 'aria-label': 'Main' }, h('ul', { class: 'ui-topbar-nav' }, items.map((item) => h('li', {}, h('a', { href: `#${item.toLowerCase().replace(/\\s+/g, '-')}` }, item))))),",
-    "    h('a', { class: 'ui-btn ui-btn-primary', href: '#sign-in' }, ctaLabel),",
+    `    h('a', { class: 'ui-topbar-brand', href: '${link(g, '')}' }, brand),`,
+    `    h('nav', { 'aria-label': 'Main' }, h('ul', { class: 'ui-topbar-nav' }, items.map((item) => h('li', {}, h('a', { href: \`${g.router ? '#/' : '#'}\${item.toLowerCase().replace(/\\s+/g, '-')}\` }, item))))),`,
+    `    h('a', { class: 'ui-btn ui-btn-primary', href: '${link(g, 'sign-in')}' }, ctaLabel),`,
     '  );',
     '}',
     '',
   );
 }
 
-export function hero(): string {
+export function hero(g: GenContext): string {
   return lines(
     "import { h } from '../lib/dom.js';",
     '',
@@ -40,7 +40,7 @@ export function hero(): string {
     "      { class: 'ui-container' },",
     "      h('h1', {}, heading),",
     "      h('p', {}, subtext),",
-    "      h('div', { class: 'ui-hero-actions' }, h('a', { class: 'ui-btn ui-btn-primary', href: '#sign-up' }, primaryLabel), h('a', { class: 'ui-btn ui-btn-outline', href: '#pricing' }, secondaryLabel)),",
+    `      h('div', { class: 'ui-hero-actions' }, h('a', { class: 'ui-btn ui-btn-primary', href: '${link(g, 'sign-up')}' }, primaryLabel), h('a', { class: 'ui-btn ui-btn-outline', href: '${link(g, 'pricing')}' }, secondaryLabel)),`,
     '    ),',
     '  );',
     '}',
@@ -79,7 +79,7 @@ export function footer(): string {
 }
 
 /** Shared field helper written into each form block, so the block stands alone. */
-const fieldHelpers = [
+export const fieldHelpers = [
   'function field(id, name, label, attrs) {',
   "  const control = h(attrs.type === 'textarea' ? 'textarea' : 'input', { id: `${id}-${name}`, name, class: 'ui-input', ...attrs, type: attrs.type === 'textarea' ? undefined : attrs.type });",
   "  const error = h('p', { id: `${id}-${name}-error`, class: 'ui-error', hidden: true });",
@@ -141,7 +141,7 @@ function jsForm(g: GenContext, spec: JsFormSpec, success: { usesSession: boolean
     ...spec.fields.map((f) => `      ${f.name}.el,`),
     '      submit,',
     spec.component === 'SignIn' &&
-      "      h('p', { class: 'ui-form-links' }, h('a', { href: '#forgot-password' }, 'Forgot password?'), h('span', { 'aria-hidden': 'true' }, '·'), h('a', { href: '#sign-up' }, 'Create account')),",
+      `      h('p', { class: 'ui-form-links' }, h('a', { href: '${link(g, 'forgot-password')}' }, 'Forgot password?'), h('span', { 'aria-hidden': 'true' }, '·'), h('a', { href: '${link(g, 'sign-up')}' }, 'Create account')),`,
     '    );',
     '',
     '    async function onSubmit(event) {',

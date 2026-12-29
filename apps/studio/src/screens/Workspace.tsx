@@ -1,16 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { IconBack, IconCode, IconEye, IconPipeline, IconPlay, IconPointer } from '../components/Icons';
+import { IconBack, IconCode, IconCopy, IconEye, IconPipeline, IconPlay, IconPlus, IconPointer, IconRedo, IconTrash, IconUndo } from '../components/Icons';
 import { PreviewFrame, type FrameLayout, type RunPayload } from '../components/PreviewFrame';
 import { findLibraryBlock } from '../lib/blocks/registry';
 import type { Diagnostic } from '../lib/bundler';
 import { CheckRunner, type CheckReport, type Theme } from '../lib/checks/a11y';
 import { pageFilePath } from '../lib/page-model';
 import { runtimeTarget } from '../lib/pinning';
-import type { Project } from '../lib/project';
+import * as P from '../lib/project';
+import { getPage, pageRoute, type Project } from '../lib/project';
 import { useBuild } from '../lib/preview/useBuild';
-import { describeStack, type WorkspaceView } from '../lib/stack';
+import { describeStack, hasRouter, type WorkspaceView } from '../lib/stack';
 import { entryFile } from '../lib/templates';
-import { projectActions } from '../store/projects';
+import { history, projectActions } from '../store/projects';
+import { BlockPicker } from '../workspace/BlockPicker';
+import { Pages, type PageAction } from '../workspace/Pages';
 import { go } from '../store/route';
 import { useUi } from '../store/ui';
 import { Dock, type ConsoleLine, type DockTab } from '../workspace/Dock';
@@ -37,6 +40,12 @@ export function Workspace({ project }: { project: Project }) {
     if (v !== 'canvas') setDock((d) => (d.open && d.tab !== 'code' ? { ...d, open: false } : d));
   };
   const [graphSel, setGraphSel] = useState<GraphSelection>(null);
+  const [pageName, setPageName] = useState('Home');
+  const [picker, setPicker] = useState<{ at: number; where: 'above' | 'below' } | null>(null);
+  const [, setHistoryTick] = useState(0);
+  useEffect(() => history.subscribe(() => setHistoryTick((n) => n + 1)), []);
+  const canUndo = history.canUndo(project.id);
+  const canRedo = history.canRedo(project.id);
   const [focus, setFocus] = useState<{ id: string; nonce: number } | null>(null);
   const [stageTheme, setStageTheme] = useState<StageTheme>(appTheme);
   const [interact, setInteract] = useState(false);
@@ -103,7 +112,12 @@ export function Workspace({ project }: { project: Project }) {
     setDock((d) => ({ ...d, open: true, tab: 'a11y' }));
   };
 
-  const blocks = project.page.blocks;
+  const page = getPage(project, pageName);
+  useEffect(() => {
+    if (page.name !== pageName) setPageName(page.name);
+  }, [page.name, pageName]);
+  const blocks = page.blocks;
+  const pageHash = hasRouter(project.stack) ? `#${page.name === project.page.name ? '/' : (pageRoute(project, page.name)?.path ?? '/')}` : undefined;
   const selectedIndex = selected ? blocks.findIndex((b) => b.id === selected) : -1;
   const selectedBlock = selectedIndex >= 0 ? blocks[selectedIndex] : null;
   const labels = useMemo(() => blocks.map((b) => sectionTitle(b.component)), [blocks]);
@@ -157,14 +171,83 @@ export function Workspace({ project }: { project: Project }) {
       }
       const components = item.kind === 'library' ? (findLibraryBlock(item.id)?.sections ?? []) : [item.component];
       const at = index ?? (selectedIndex >= 0 ? selectedIndex + 1 : blocks.length);
-      const ids = projectActions.insert(project.id, components, at);
+      const ids = projectActions.insert(project.id, components, at, page.name);
       if (ids.length) {
         setSelected(ids[ids.length - 1]);
         setGraphSel({ type: 'node', id: `comp:${components[components.length - 1]}` });
       }
     },
-    [project.id, selectedIndex, blocks.length],
+    [project.id, selectedIndex, blocks.length, page.name],
   );
+
+  const removeBlock = (id: string) => {
+    const i = blocks.findIndex((b) => b.id === id);
+    projectActions.remove(project.id, id);
+    const next = blocks[i + 1] ?? blocks[i - 1];
+    setSelected(next && next.id !== id ? next.id : null);
+  };
+  const duplicateBlock = (id: string) => {
+    const copy = projectActions.duplicate(project.id, id);
+    if (copy) setSelected(copy);
+  };
+  const undo = () => history.undo(project.id);
+  const redo = () => history.redo(project.id);
+
+  // Ctrl or Cmd+Z undoes, Shift+Z or Y redoes. Typing in a field or the code editor keeps its own undo.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.closest('input, textarea, select, [contenteditable="true"], .monaco-editor') || t.isContentEditable)) return;
+      const k = e.key.toLowerCase();
+      if (k === 'z' && !e.shiftKey) {
+        if (history.undo(project.id)) e.preventDefault();
+      } else if ((k === 'z' && e.shiftKey) || k === 'y') {
+        if (history.redo(project.id)) e.preventDefault();
+      } else if (k === 'd' && selected) {
+        e.preventDefault();
+        duplicateBlock(selected);
+      }
+    };
+    const onDel = (e: KeyboardEvent) => {
+      if (e.key !== 'Delete' && e.key !== 'Backspace') return;
+      const t = e.target as HTMLElement | null;
+      if (!selected || (t && t.closest('input, textarea, select, [contenteditable="true"], .monaco-editor, .react-flow'))) return;
+      e.preventDefault();
+      removeBlock(selected);
+    };
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('keydown', onDel);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('keydown', onDel);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [project.id, selected, blocks]);
+
+  const pageAction = (a: PageAction): string | null => {
+    const r =
+      a.type === 'add'
+        ? projectActions.page(project.id, (p) => P.addPage(p, a.pageType))
+        : a.type === 'add-blank'
+          ? projectActions.page(project.id, (p) => P.addPage(p, a.name, { route: a.route, path: a.path }))
+          : a.type === 'rename'
+            ? projectActions.page(project.id, (p) => P.renamePage(p, a.name, a.to, a.path))
+            : a.type === 'delete'
+              ? projectActions.page(project.id, (p) => P.deletePage(p, a.name))
+              : a.type === 'move'
+                ? projectActions.page(project.id, (p) => P.movePage(p, a.name, a.delta))
+                : projectActions.page(project.id, (p) => P.enableRouter(p));
+    if (r.error) return r.error;
+    if ((a.type === 'add' || a.type === 'add-blank' || a.type === 'rename') && 'page' in r && r.page) {
+      setPageName(r.page);
+      setSelected(null);
+    }
+    if (a.type === 'delete' && a.name === pageName) setPageName('Home');
+    return null;
+  };
+
+  const pagesPanel = <Pages project={project} current={page.name} onPick={(n) => (setPageName(n), setSelected(null))} onAction={pageAction} />;
 
   const openFile = (path: string) => {
     setFile(path);
@@ -237,6 +320,24 @@ export function Workspace({ project }: { project: Project }) {
             <span className="text-xs text-muted hide-sm">React and library versions: {target === 'js' ? 'plain JavaScript' : target.replace('react', 'React ')}</span>
           </div>
 
+            {selectedBlock && (
+              <div className="sel-bar" role="toolbar" aria-label={`${sectionTitle(selectedBlock.component)} actions`}>
+                <span className="text-sm font-medium truncate">{sectionTitle(selectedBlock.component)}</span>
+                <span className="grow" />
+                <button type="button" className="btn btn-ghost btn-sm" onClick={() => setPicker({ at: selectedIndex, where: 'above' })}>
+                  <IconPlus /> Insert above
+                </button>
+                <button type="button" className="btn btn-ghost btn-sm" onClick={() => setPicker({ at: selectedIndex + 1, where: 'below' })}>
+                  <IconPlus /> Insert below
+                </button>
+                <button type="button" className="btn btn-ghost btn-sm" onClick={() => duplicateBlock(selectedBlock.id)} title="Ctrl or Cmd+D">
+                  <IconCopy /> Duplicate
+                </button>
+                <button type="button" className="btn btn-ghost btn-sm text-bad" onClick={() => removeBlock(selectedBlock.id)} title="Delete key">
+                  <IconTrash /> Delete
+                </button>
+              </div>
+            )}
             <div className={`stage-frames${stageTheme === 'both' ? ' two' : ''}`}>
               {themes.map((t, i) => (
                 <div key={t} className="browser card" ref={i === 0 ? firstFrame : undefined}>
@@ -245,7 +346,7 @@ export function Workspace({ project }: { project: Project }) {
                     <span className="dot" style={{ color: 'var(--gc-warn)' }} />
                     <span className="dot" style={{ color: 'var(--gc-ok)' }} />
                     <span className="mono text-xs text-muted" style={{ marginLeft: 8 }}>
-                      localhost · /
+                      localhost · {pageHash ? pageHash.slice(1) : '/'}
                     </span>
                     {stageTheme === 'both' && <span className="badge" style={{ marginLeft: 'auto' }}>{t === 'light' ? 'Light' : 'Dark'}</span>}
                   </div>
@@ -261,12 +362,16 @@ export function Workspace({ project }: { project: Project }) {
                       autoHeight
                       minHeight={520}
                       title={`Live preview, ${t} theme`}
+                      hash={pageHash}
                       {...frameEvents(t, i === 0)}
                     />
                     {blocks.length === 0 && !dragging && (
                       <div className="stage-empty">
                         <p className="font-semibold">Drag a block here</p>
-                        <p className="text-sm text-muted">Start with the Home page, a Contact form or Email and password sign-in.</p>
+                        <p className="text-sm text-muted">{page.name === 'Home' ? 'Start with the Home page, a Contact form or Email and password sign-in.' : `The ${page.name} page is empty. Add blocks from the left, or press Insert block.`}</p>
+                        <button type="button" className="btn btn-primary btn-sm" style={{ marginTop: 8, pointerEvents: 'auto' }} onClick={() => setPicker({ at: 0, where: 'below' })}>
+                          <IconPlus /> Insert block
+                        </button>
                       </div>
                     )}
                     {buildFailed && i === 0 && (
@@ -326,11 +431,21 @@ export function Workspace({ project }: { project: Project }) {
               }}
             />
           ) : (
-            <button type="button" className="ws-title" title="Rename" onClick={() => setRenaming(true)}>
-              {project.name} / Home page
-            </button>
+            <h1 className="ws-title-h">
+              <button type="button" className="ws-title" title="Rename" onClick={() => setRenaming(true)}>
+                {project.name} / {page.name} page
+              </button>
+            </h1>
           )}
           <span className="text-xs text-muted truncate">{describeStack(project.stack)}</span>
+        </div>
+        <div className="seg seg-sm" role="group" aria-label="History">
+          <button type="button" onClick={undo} disabled={!canUndo} aria-label="Undo" title="Undo (Ctrl or Cmd+Z)">
+            <IconUndo size={14} />
+          </button>
+          <button type="button" onClick={redo} disabled={!canRedo} aria-label="Redo" title="Redo (Ctrl or Cmd+Shift+Z)">
+            <IconRedo size={14} />
+          </button>
         </div>
         <div className="grow" />
         <span className="text-xs text-muted hide-sm">View as</span>
@@ -360,7 +475,7 @@ export function Workspace({ project }: { project: Project }) {
         </button>
       </header>
 
-      <div className={`ws-body ws-${view}`}>
+      <main className={`ws-body ws-${view}`}>
         {view === 'canvas' && (
           <>
             <Layers
@@ -370,7 +485,10 @@ export function Workspace({ project }: { project: Project }) {
               onDrop={(item, index) => insert(item, index)}
               onAdd={(item) => insert(item)}
               onDragState={setDragging}
-              onRemove={(id) => projectActions.remove(project.id, id)}
+              onRemove={removeBlock}
+              onDuplicate={duplicateBlock}
+              pageName={page.name}
+              pages={pagesPanel}
             />
 
             {stageEl}
@@ -381,8 +499,10 @@ export function Workspace({ project }: { project: Project }) {
               index={selectedIndex}
               onProp={(name, value) => selected && projectActions.setProp(project.id, selected, name, value)}
               onMove={(to) => selected && projectActions.move(project.id, selected, to)}
-              onRemove={() => selected && projectActions.remove(project.id, selected)}
+              onRemove={() => selected && removeBlock(selected)}
+              onDuplicate={() => selected && duplicateBlock(selected)}
               onOpenFile={openFile}
+              pageName={page.name}
             />
 
           </>
@@ -395,14 +515,26 @@ export function Workspace({ project }: { project: Project }) {
           </>
         )}
         {view === 'graph' && <GraphPanel project={project} graph={graph} mode="full" selection={graphSel} focus={focus} preview={preview} colorMode={appTheme} onSelect={selectInGraph} onReveal={onReveal} onBlockAdded={(id) => selectBlock(id, false)} />}
-      </div>
+      </main>
 
+      <BlockPicker
+        open={picker != null}
+        title={picker?.where === 'above' ? 'Insert a block above' : 'Insert a block below'}
+        stack={project.stack}
+        onClose={() => setPicker(null)}
+        onPick={(b) => {
+          const at = picker?.at ?? blocks.length;
+          setPicker(null);
+          insert({ kind: 'library', id: b.id }, at);
+        }}
+      />
       <Dock
         project={project}
+        pageFile={pageFilePath(project.stack, page.name)}
         open={dock.open}
         tab={dock.tab}
         height={dock.height}
-        file={file in project.files ? file : pageFilePath(project.stack)}
+        file={file in project.files ? file : pageFilePath(project.stack, page.name)}
         theme={appTheme}
         report={report}
         checking={checking}

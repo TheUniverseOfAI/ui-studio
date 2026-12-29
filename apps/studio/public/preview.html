@@ -183,6 +183,10 @@
     labels = msg.labels || [];
     selectable = msg.selectable !== false;
     window.__usGallery = msg.gallery || null;
+    // The Canvas opens the preview at the page being edited.
+    if (msg.hash != null && window.location.hash !== msg.hash) {
+      try { history.replaceState(null, '', msg.hash); } catch (e) { window.location.hash = msg.hash; }
+    }
     var started = performance.now();
     execute(msg.code);
     post({ type: 'rendered', runId: runId, ms: Math.round(performance.now() - started) });

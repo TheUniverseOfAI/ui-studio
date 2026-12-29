@@ -1,5 +1,5 @@
 import { describe, expect, it, beforeAll } from 'vitest';
-import { LIBRARY } from '../src/lib/blocks/registry';
+import { LIBRARY, blockProblem } from '../src/lib/blocks/registry';
 import { createEsbuildBundler, createSucraseBundler, type Bundler } from '../src/lib/bundler';
 import { runtimeTarget } from '../src/lib/pinning';
 import { createProject, editFile, insertSections, type Project } from '../src/lib/project';
@@ -7,8 +7,8 @@ import { allStacks, describeStack, defaultStack, type Stack } from '../src/lib/s
 import { entryFile } from '../src/lib/templates';
 import { runInDom, sleep } from './helpers';
 
-const everyBlock = LIBRARY.flatMap((b) => b.sections);
-const projectWithAll = (s: Stack): Project => insertSections(createProject('Acme', s), everyBlock).project;
+const everyBlock = (s: Stack) => [...new Set(LIBRARY.flatMap((b) => b.sections))].filter((c) => !blockProblem(c, s));
+const projectWithAll = (s: Stack): Project => insertSections(createProject('Acme', s), everyBlock(s)).project;
 
 let esbuild: Bundler;
 const sucrase = createSucraseBundler();

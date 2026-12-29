@@ -43,3 +43,9 @@ export function loaderFor(path: string): 'tsx' | 'ts' | 'jsx' | 'js' | 'css' | '
 export function wrapCjs(code: string): string {
   return `(function (require, module, exports) {\n${code}\n})(window.__usRequire, { exports: {} }, {});`;
 }
+
+/** The preview has no Vite, so import.meta.env becomes a plain object: no VITE_ keys, so connectors use their stand-ins. */
+export const PREVIEW_ENV = '({ "MODE": "preview", "DEV": true, "PROD": false, "BASE_URL": "/" })';
+export function previewSource(code: string): string {
+  return code.includes('import.meta.env') ? code.replace(/\bimport\.meta\.env\b/g, PREVIEW_ENV) : code;
+}

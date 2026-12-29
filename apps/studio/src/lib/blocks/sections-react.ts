@@ -1,14 +1,15 @@
 /** React sources for the starter sections. Each takes the stack and writes code wired to it. */
-import { lines, type GenContext } from '../codegen';
+import { lines, link, type GenContext } from '../codegen';
 
 const sessionImport = (g: GenContext) => (g.s.state === 'context' ? '../store/SessionContext' : '../store/session');
+const transportName = (g: GenContext) => (g.s.fetching === 'axios' || ((g.tq || g.swr) && g.s.http === 'axios') ? 'Axios' : 'fetch');
 
 /** An id hook: useId on React 18 and 19, a stable random id on React 17. */
-function idLine(g: GenContext, prefix: string): string {
+export function idLine(g: GenContext, prefix: string): string {
   return g.hasUseId ? '  const id = useId();' : `  const id = useRef(\`${prefix}-\${Math.random().toString(36).slice(2, 8)}\`).current;`;
 }
 
-export function topBar(): string {
+export function topBar(g: GenContext): string {
   return lines(
     'type TopBarProps = { brand?: string; links?: string; ctaLabel?: string };',
     '',
@@ -17,19 +18,19 @@ export function topBar(): string {
     "  const items = links.split(',').map((item) => item.trim()).filter(Boolean);",
     '  return (',
     '    <header className="ui-topbar">',
-    '      <a className="ui-topbar-brand" href="#top">',
+    `      <a className="ui-topbar-brand" href="${link(g, '')}">`,
     '        {brand}',
     '      </a>',
     '      <nav aria-label="Main">',
     '        <ul className="ui-topbar-nav">',
     '          {items.map((item) => (',
     '            <li key={item}>',
-    "              <a href={`#${item.toLowerCase().replace(/\\s+/g, '-')}`}>{item}</a>",
+    `              <a href={\`${g.router ? '#/' : '#'}\${item.toLowerCase().replace(/\\s+/g, '-')}\`}>{item}</a>`,
     '            </li>',
     '          ))}',
     '        </ul>',
     '      </nav>',
-    '      <a className="ui-btn ui-btn-primary" href="#sign-in">',
+    `      <a className="ui-btn ui-btn-primary" href="${link(g, 'sign-in')}">`,
     '        {ctaLabel}',
     '      </a>',
     '    </header>',
@@ -39,7 +40,7 @@ export function topBar(): string {
   );
 }
 
-export function hero(): string {
+export function hero(g: GenContext): string {
   return lines(
     "type HeroProps = { heading?: string; subtext?: string; primaryLabel?: string; secondaryLabel?: string; layout?: 'center' | 'left' };",
     '',
@@ -57,10 +58,10 @@ export function hero(): string {
     '        <h1>{heading}</h1>',
     '        <p>{subtext}</p>',
     '        <div className="ui-hero-actions">',
-    '          <a className="ui-btn ui-btn-primary" href="#sign-up">',
+    `          <a className="ui-btn ui-btn-primary" href="${link(g, 'sign-up')}">`,
     '            {primaryLabel}',
     '          </a>',
-    '          <a className="ui-btn ui-btn-outline" href="#pricing">',
+    `          <a className="ui-btn ui-btn-outline" href="${link(g, 'pricing')}">`,
     '            {secondaryLabel}',
     '          </a>',
     '        </div>',
@@ -73,20 +74,25 @@ export function hero(): string {
 }
 
 export function featureCards(g: GenContext): string {
-  const tq = g.tq;
+  const tq = g.tq || g.swr;
   return lines(
-    tq ? "import { useQuery } from '@tanstack/react-query';" : `import { useEffect, useState${g.hasUseId ? ', useId' : ', useRef'} } from 'react';`,
+    g.tq && "import { useQuery } from '@tanstack/react-query';",
+    g.swr && "import useSWR from 'swr';",
+    !tq && `import { useEffect, useState${g.hasUseId ? ', useId' : ', useRef'} } from 'react';`,
     tq && `import { ${g.hasUseId ? 'useId' : 'useRef'} } from 'react';`,
     "import { getFeatures, type Feature } from '../api/features';",
     '',
     'type FeatureCardsProps = { heading?: string };',
     '',
-    tq
+    g.tq
       ? '/** Feature cards. Loads its items with a TanStack Query query, so they are cached and retried. */'
-      : `/** Feature cards. Loads its items with ${g.s.fetching === 'axios' ? 'Axios' : 'fetch'} in an effect. */`,
+      : g.swr
+        ? '/** Feature cards. Loads its items with SWR, so they are cached and revalidated. */'
+        : `/** Feature cards. Loads its items with ${g.s.fetching === 'axios' ? 'Axios' : 'fetch'} in an effect. */`,
     "export function FeatureCards({ heading = 'Why teams pick Acme' }: FeatureCardsProps) {",
     idLine(g, 'features'),
-    tq && "  const { data: features, isLoading, error } = useQuery({ queryKey: ['features'], queryFn: getFeatures });",
+    g.tq && "  const { data: features, isLoading, error } = useQuery({ queryKey: ['features'], queryFn: getFeatures });",
+    g.swr && "  const { data: features, isLoading, error } = useSWR('features', getFeatures);",
     !tq && '  const [features, setFeatures] = useState<Feature[] | undefined>();',
     !tq && '  const [isLoading, setLoading] = useState(true);',
     !tq && '  const [error, setError] = useState<Error | null>(null);',
@@ -151,7 +157,7 @@ export function footer(): string {
   );
 }
 
-interface FormField {
+export interface FormField {
   name: string;
   label: string;
   type: 'email' | 'password' | 'text' | 'textarea';
@@ -159,7 +165,7 @@ interface FormField {
   placeholder?: string;
 }
 
-function fieldJsx(g: GenContext, f: FormField): string[] {
+export function fieldJsx(g: GenContext, f: FormField): string[] {
   const rhf = g.s.forms === 'rhf-zod';
   const err = rhf ? `errors.${f.name}?.message` : `errors.${f.name}`;
   const tag = f.type === 'textarea' ? 'textarea' : 'input';
@@ -209,12 +215,14 @@ interface FormSpec {
 
 function formComponent(g: GenContext, spec: FormSpec, body: { success: string[]; extra: string[] }): string {
   const rhf = g.s.forms === 'rhf-zod';
-  const tq = g.tq;
+  const tq = g.tq || g.swr;
+  const redux = spec.usesSession && g.s.state === 'redux';
   const reactImports = [g.hasUseId ? 'useId' : 'useRef'];
   if (!tq || !rhf || !spec.usesSession) reactImports.push('useState');
   if (!rhf) reactImports.push('type FormEvent');
-  const sessionLines =
-    spec.usesSession && g.s.state === 'zustand'
+  const sessionLines = redux
+    ? ['  const session = useAppSelector((state) => state.session.session);', '  const dispatch = useAppDispatch();', `  const setSession = (value: Session) => dispatch(setSessionAction(value));`, '  const signOut = () => dispatch(signOutAction());']
+    : spec.usesSession && g.s.state === 'zustand'
       ? ['  const session = useSession((state) => state.session);', '  const setSession = useSession((state) => state.setSession);', '  const signOut = useSession((state) => state.signOut);']
       : spec.usesSession
         ? ['  const { session, setSession, signOut } = useSession();']
@@ -222,12 +230,15 @@ function formComponent(g: GenContext, spec: FormSpec, body: { success: string[];
   const onDone = spec.usesSession ? 'setSession' : 'setSent';
   return lines(
     `import { ${[...new Set(reactImports)].join(', ')} } from 'react';`,
-    tq && "import { useMutation } from '@tanstack/react-query';",
+    g.tq && "import { useMutation } from '@tanstack/react-query';",
+    g.swr && "import useSWRMutation from 'swr/mutation';",
     rhf && "import { useForm } from 'react-hook-form';",
     rhf && "import { zodResolver } from '@hookform/resolvers/zod';",
     rhf && "import { z } from 'zod';",
     `import { ${spec.apiFn}, type ${spec.apiInput} } from '${spec.apiModule}';`,
-    spec.usesSession && `import { useSession } from '${sessionImport(g)}';`,
+    redux && "import { useAppDispatch, useAppSelector } from '../store/hooks';",
+    redux && "import { setSession as setSessionAction, signOut as signOutAction, type Session } from '../store/session';",
+    spec.usesSession && !redux && `import { useSession } from '${sessionImport(g)}';`,
     !spec.usesSession && spec.successName && `import type { ${spec.successName} } from '${spec.apiModule}';`,
     '',
     ...(rhf ? spec.schema : spec.validate),
@@ -239,10 +250,14 @@ function formComponent(g: GenContext, spec: FormSpec, body: { success: string[];
     idLine(g, spec.component.toLowerCase()),
     ...sessionLines,
     !spec.usesSession && spec.successName && `  const [sent, setSent] = useState<${spec.successName} | null>(null);`,
-    tq && `  const mutation = useMutation({ mutationFn: ${spec.apiFn}, onSuccess: ${onDone} });`,
-    tq && `  const pending = mutation.${g.pendingFlag};`,
-    tq && '  const formError = mutation.error instanceof Error ? mutation.error.message : null;',
-    tq && `  const submit = (values: ${spec.apiInput}) => mutation.mutate(values);`,
+    g.tq && `  const mutation = useMutation({ mutationFn: ${spec.apiFn}, onSuccess: ${onDone} });`,
+    g.tq && `  const pending = mutation.${g.pendingFlag};`,
+    g.tq && '  const formError = mutation.error instanceof Error ? mutation.error.message : null;',
+    g.tq && `  const submit = (values: ${spec.apiInput}) => mutation.mutate(values);`,
+    g.swr && `  const mutation = useSWRMutation('${spec.apiFn}', (_key: string, { arg }: { arg: ${spec.apiInput} }) => ${spec.apiFn}(arg), { onSuccess: ${onDone}, throwOnError: false });`,
+    g.swr && '  const pending = mutation.isMutating;',
+    g.swr && '  const formError = mutation.error instanceof Error ? mutation.error.message : null;',
+    g.swr && `  const submit = (values: ${spec.apiInput}) => void mutation.trigger(values);`,
     !tq && '  const [pending, setPending] = useState(false);',
     !tq && '  const [formError, setFormError] = useState<string | null>(null);',
     !tq && '',
@@ -293,7 +308,7 @@ function formComponent(g: GenContext, spec: FormSpec, body: { success: string[];
     `          {pending ? '${spec.pendingText}' : submitLabel}`,
     '        </button>',
     ...(spec.component === 'SignIn'
-      ? ['        <p className="ui-form-links">', '          <a href="#forgot-password">Forgot password?</a>', '          <span aria-hidden="true">·</span>', '          <a href="#sign-up">Create account</a>', '        </p>']
+      ? ['        <p className="ui-form-links">', `          <a href="${link(g, 'forgot-password')}">Forgot password?</a>`, '          <span aria-hidden="true">·</span>', `          <a href="${link(g, 'sign-up')}">Create account</a>`, '        </p>']
       : []),
     '      </form>',
     '    </div>',
@@ -304,8 +319,8 @@ function formComponent(g: GenContext, spec: FormSpec, body: { success: string[];
 }
 
 export function signIn(g: GenContext): string {
-  const store = g.s.state === 'zustand' ? 'a Zustand store' : 'React context';
-  const submitWith = g.tq ? 'a TanStack Query mutation' : g.s.fetching === 'axios' ? 'Axios' : 'fetch';
+  const store = g.s.state === 'zustand' ? 'a Zustand store' : g.s.state === 'redux' ? 'the Redux store' : 'React context';
+  const submitWith = g.tq ? 'a TanStack Query mutation' : g.swr ? 'an SWR mutation' : transportName(g);
   return formComponent(
     g,
     {
@@ -367,7 +382,7 @@ export function signIn(g: GenContext): string {
 }
 
 export function contactForm(g: GenContext): string {
-  const submitWith = g.tq ? 'a TanStack Query mutation' : g.s.fetching === 'axios' ? 'Axios' : 'fetch';
+  const submitWith = g.tq ? 'a TanStack Query mutation' : g.swr ? 'an SWR mutation' : transportName(g);
   return formComponent(
     g,
     {

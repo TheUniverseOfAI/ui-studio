@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ReactFlowProvider } from '@xyflow/react';
 import { componentFiles } from '../../lib/graph/analyze';
-import { addApi, addRoute, addStore } from '../../lib/graph/wiring';
+import { addApi, addRoute, addStore, type WireResult } from '../../lib/graph/wiring';
 import type { XY } from '../../lib/graph/layout';
 import type { GraphEdge, ProjectGraph } from '../../lib/graph/types';
 import type { Project } from '../../lib/project';
@@ -47,7 +47,7 @@ function GraphPanelInner({ project, graph, mode, selection, focus, preview, colo
   const [notice, setNotice] = useState<Notice | null>(null);
   const [dialog, setDialog] = useState<{ type: NewThing['type']; at: XY | null; error: string | null } | null>(null);
   const [fitNonce, setFitNonce] = useState(0);
-  const pageOrder = useMemo(() => project.page.blocks.map((b) => b.component), [project.page.blocks]);
+  const pageOrder = useMemo(() => [project.page, ...(project.pages ?? [])].flatMap((pg) => pg.blocks.map((b) => b.component)), [project.page, project.pages]);
   const saved = project.graphPositions ?? EMPTY;
 
   // Good news fades after a few seconds; problems stay until you close them.
@@ -76,6 +76,15 @@ function GraphPanelInner({ project, graph, mode, selection, focus, preview, colo
       const r = projectActions.disconnect(project.id, edge);
       say(r);
       if (!r.error) onSelect(null);
+    },
+    [project.id, say, onSelect],
+  );
+
+  const onOp = useCallback(
+    (op: (p: Project) => WireResult, select?: string) => {
+      const r = projectActions.graph(project.id, op);
+      say(r);
+      if (!r.error && select) onSelect(select.startsWith('event:') ? { type: 'node', id: select } : { type: 'edge', id: select });
     },
     [project.id, say, onSelect],
   );
@@ -161,7 +170,7 @@ function GraphPanelInner({ project, graph, mode, selection, focus, preview, colo
             <span className="dot" aria-hidden="true" /> Selection synced
           </span>
         </div>
-        <GraphInspector project={project} graph={graph} selection={selection} onReveal={onReveal} onRemoveEdge={onRemoveEdge} onSelect={onSelect} strip />
+        <GraphInspector project={project} graph={graph} selection={selection} onReveal={onReveal} onRemoveEdge={onRemoveEdge} onSelect={onSelect} onOp={onOp} strip />
         <div className="graph-host">
           {canvas}
           {noticeBar}
@@ -187,7 +196,7 @@ function GraphPanelInner({ project, graph, mode, selection, focus, preview, colo
           {noticeBar}
         </div>
       </section>
-      <GraphInspector project={project} graph={graph} selection={selection} onReveal={onReveal} onRemoveEdge={onRemoveEdge} onSelect={onSelect} />
+      <GraphInspector project={project} graph={graph} selection={selection} onReveal={onReveal} onRemoveEdge={onRemoveEdge} onSelect={onSelect} onOp={onOp} />
       {dialogEl}
     </>
   );

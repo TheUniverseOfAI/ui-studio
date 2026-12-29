@@ -17,21 +17,22 @@ mkdirSync(dirname(versionsFile), { recursive: true });
 const version = (pkg) => JSON.parse(readFileSync(require.resolve(`${pkg}/package.json`), 'utf8')).version;
 
 const shared = ['axios', 'react-hook-form', '@hookform/resolvers/zod', 'zod'];
+const reactShared = ['@reduxjs/toolkit', 'react-redux', 'swr', 'swr/mutation'];
 const targets = {
   react17: {
-    alias: { react: 'react17', 'react-dom': 'react-dom17', zustand: 'zustand4', '@tanstack/react-query': 'tanstack-query4' },
-    modules: ['react', 'react-dom', 'react/jsx-runtime', 'react/jsx-dev-runtime', 'zustand', 'zustand/vanilla', 'zustand/middleware', '@tanstack/react-query', ...shared],
-    packages: { react: 'react17', 'react-dom': 'react-dom17', zustand: 'zustand4', '@tanstack/react-query': 'tanstack-query4' },
+    alias: { react: 'react17', 'react-dom': 'react-dom17', zustand: 'zustand4', '@tanstack/react-query': 'tanstack-query4', 'react-redux': 'react-redux8', 'react-router-dom': 'react-router-dom6' },
+    modules: ['react', 'react-dom', 'react/jsx-runtime', 'react/jsx-dev-runtime', 'zustand', 'zustand/vanilla', 'zustand/middleware', '@tanstack/react-query', 'react-router-dom', ...reactShared, ...shared],
+    packages: { react: 'react17', 'react-dom': 'react-dom17', zustand: 'zustand4', '@tanstack/react-query': 'tanstack-query4', 'react-redux': 'react-redux8', 'react-router-dom': 'react-router-dom6' },
   },
   react18: {
-    alias: { react: 'react18', 'react-dom': 'react-dom18', zustand: 'zustand5', '@tanstack/react-query': 'tanstack-query5' },
-    modules: ['react', 'react-dom', 'react-dom/client', 'react/jsx-runtime', 'react/jsx-dev-runtime', 'zustand', 'zustand/vanilla', 'zustand/middleware', '@tanstack/react-query', ...shared],
-    packages: { react: 'react18', 'react-dom': 'react-dom18', zustand: 'zustand5', '@tanstack/react-query': 'tanstack-query5' },
+    alias: { react: 'react18', 'react-dom': 'react-dom18', zustand: 'zustand5', '@tanstack/react-query': 'tanstack-query5', 'react-redux': 'react-redux9', 'react-router': 'react-router7' },
+    modules: ['react', 'react-dom', 'react-dom/client', 'react/jsx-runtime', 'react/jsx-dev-runtime', 'zustand', 'zustand/vanilla', 'zustand/middleware', '@tanstack/react-query', 'react-router', ...reactShared, ...shared],
+    packages: { react: 'react18', 'react-dom': 'react-dom18', zustand: 'zustand5', '@tanstack/react-query': 'tanstack-query5', 'react-redux': 'react-redux9', 'react-router': 'react-router7' },
   },
   react19: {
-    alias: { react: 'react19', 'react-dom': 'react-dom19', zustand: 'zustand5', '@tanstack/react-query': 'tanstack-query5' },
-    modules: ['react', 'react-dom', 'react-dom/client', 'react/jsx-runtime', 'react/jsx-dev-runtime', 'zustand', 'zustand/vanilla', 'zustand/middleware', '@tanstack/react-query', ...shared],
-    packages: { react: 'react19', 'react-dom': 'react-dom19', zustand: 'zustand5', '@tanstack/react-query': 'tanstack-query5' },
+    alias: { react: 'react19', 'react-dom': 'react-dom19', zustand: 'zustand5', '@tanstack/react-query': 'tanstack-query5', 'react-redux': 'react-redux9', 'react-router': 'react-router8' },
+    modules: ['react', 'react-dom', 'react-dom/client', 'react/jsx-runtime', 'react/jsx-dev-runtime', 'zustand', 'zustand/vanilla', 'zustand/middleware', '@tanstack/react-query', 'react-router', ...reactShared, ...shared],
+    packages: { react: 'react19', 'react-dom': 'react-dom19', zustand: 'zustand5', '@tanstack/react-query': 'tanstack-query5', 'react-redux': 'react-redux9', 'react-router': 'react-router8' },
   },
   js: {
     alias: { zustand: 'zustand5' },
@@ -48,7 +49,7 @@ for (const [name, t] of Object.entries(targets)) {
   t.modules.forEach((m, i) => lines.push(`reg[${JSON.stringify(m)}] = wrap(m${i});`));
   const v = {};
   for (const [pkg, real] of Object.entries(t.packages)) v[pkg] = version(real);
-  for (const pkg of ['axios', 'react-hook-form', '@hookform/resolvers', 'zod']) if (t.modules.some((m) => m.startsWith(pkg))) v[pkg] = version(pkg);
+  for (const pkg of ['axios', 'react-hook-form', '@hookform/resolvers', 'zod', '@reduxjs/toolkit', 'swr']) if (t.modules.some((m) => m === pkg || m.startsWith(pkg + '/'))) v[pkg] = version(pkg);
   versions[name] = v;
   lines.push(`window.__US_MODULES = reg; window.__US_RUNTIME = { target: ${JSON.stringify(name)}, versions: ${JSON.stringify(v)} };`);
   await build({

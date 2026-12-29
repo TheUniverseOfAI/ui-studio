@@ -21,6 +21,9 @@ export interface RunOutcome {
 export async function runInDom(code: string, css: string, target: RuntimeTarget, waitMs = 900, before?: (win: any) => void): Promise<RunOutcome> {
   const dom = new JSDOM('<!doctype html><html lang="en"><head><title>t</title></head><body><div id="root"></div></body></html>', { runScripts: 'outside-only', pretendToBeVisual: true, url: 'http://localhost/' });
   const { window } = dom;
+  // jsdom has no Fetch API classes; data routers (React Router 6.4 and later) need Request.
+  for (const k of ['Request', 'Response', 'Headers', 'FormData'] as const) if (!(k in window)) (window as any)[k] = (globalThis as any)[k];
+  window.scrollTo = () => {};
   const errors: string[] = [];
   window.addEventListener('error', (e) => errors.push(String(e.error?.message ?? e.message)));
   window.addEventListener('unhandledrejection', (e: any) => errors.push(String(e.reason?.message ?? e.reason)));
@@ -50,3 +53,6 @@ export async function runInDom(code: string, css: string, target: RuntimeTarget,
 }
 
 export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** The blocks milestone 1 shipped. Older tests check the graph and types on these. */
+export const M1_BLOCKS = ['TopBar', 'Hero', 'FeatureCards', 'Footer', 'ContactForm', 'SignIn'];

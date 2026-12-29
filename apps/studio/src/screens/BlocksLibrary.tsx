@@ -3,11 +3,12 @@ import { Dialog } from '../components/Dialog';
 import { IconSearch } from '../components/Icons';
 import { PageThumb } from '../components/PageThumb';
 import { PreviewFrame, type RunPayload } from '../components/PreviewFrame';
-import { CATEGORIES, LATER, LIBRARY, libraryFiles, libraryWiring, type Category, type LibraryBlock } from '../lib/blocks/registry';
+import { CATEGORIES, LATER, LIBRARY, blockProblem, libraryFiles, libraryWiring, type Category, type LibraryBlock } from '../lib/blocks/registry';
+import { CATEGORIES as CONNECTORS } from '../lib/connectors/catalog';
 import { runtimeTarget } from '../lib/pinning';
 import { createProject, insertSections } from '../lib/project';
 import { useBuild } from '../lib/preview/useBuild';
-import { defaultStack, describeStack, type Stack } from '../lib/stack';
+import { defaultSetup, describeStack, type Stack } from '../lib/stack';
 import { entryFile } from '../lib/templates';
 import { projectActions, useProjects } from '../store/projects';
 import { go } from '../store/route';
@@ -25,17 +26,24 @@ export function BlocksLibrary() {
   const [codeFile, setCodeFile] = useState('');
 
   const project = projects.find((p) => p.id === projectId);
-  const stack: Stack = project?.stack ?? defaultStack('react', '19');
+  const stack: Stack = project?.stack ?? defaultSetup('react', '19');
   const block = LIBRARY.find((b) => b.id === blockId) ?? LIBRARY[0];
 
   const q = query.trim().toLowerCase();
   const matches = (b: LibraryBlock) => !q || `${b.title} ${b.description} ${b.category}`.toLowerCase().includes(q);
   const inCategory = LIBRARY.filter((b) => (q ? matches(b) : b.category === category));
-  const later = q ? [] : LATER[category];
+  const later = q ? [] : (LATER[category] ?? []);
 
-  // A throwaway project with just this block, built for the chosen stack.
-  const preview = useMemo(() => insertSections(createProject('Preview', stack), block.sections).project, [stack, block]);
-  const build = useBuild(preview.files, entryFile(stack), 120);
+  // Why this block cannot go into the chosen project yet, such as a missing connector.
+  const problem = block.sections.map((c) => blockProblem(c, stack)).find(Boolean) ?? null;
+  // A throwaway project with just this block, built for the chosen stack. A block that needs a
+  // connector or feature the project lacks is previewed with them added, so you can still see it.
+  const previewStack = useMemo<Stack>(
+    () => (problem ? { ...stack, features: { errorBoundary: true, toasts: true, theme: true, authGuard: false, tests: false }, connectors: Object.fromEntries(CONNECTORS.map((c) => [c.id, stack.connectors?.[c.id] ?? c.providers[0].id])), state: stack.state === 'none' ? (stack.type === 'react' ? 'zustand' : 'store') : stack.state } : stack),
+    [stack, problem],
+  );
+  const preview = useMemo(() => insertSections(createProject('Preview', previewStack), block.sections).project, [previewStack, block]);
+  const build = useBuild(preview.files, entryFile(previewStack), 120);
   const [run, setRun] = useState<RunPayload | null>(null);
   const runId = useRef(0);
   useEffect(() => {
@@ -44,8 +52,8 @@ export function BlocksLibrary() {
   const [a11y, setA11y] = useState<'pass' | 'fail' | null>(null);
   useEffect(() => setA11y(null), [build.version]);
 
-  const files = useMemo(() => libraryFiles(block, stack), [block, stack]);
-  const wiring = useMemo(() => libraryWiring(block, stack), [block, stack]);
+  const files = useMemo(() => libraryFiles(block, previewStack), [block, previewStack]);
+  const wiring = useMemo(() => libraryWiring(block, previewStack), [block, previewStack]);
 
   const insert = () => {
     if (!project) return;
@@ -179,7 +187,7 @@ export function BlocksLibrary() {
               View code
             </button>
             {project ? (
-              <button type="button" className="btn btn-primary grow" onClick={insert}>
+              <button type="button" className="btn btn-primary grow" onClick={insert} disabled={!!problem} aria-describedby={problem ? 'lib-problem' : undefined}>
                 Insert block
               </button>
             ) : (
@@ -188,6 +196,11 @@ export function BlocksLibrary() {
               </button>
             )}
           </div>
+          {problem && (
+            <p id="lib-problem" className="p-4 border-t text-xs text-warn">
+              {problem} The preview shows it with one added.
+            </p>
+          )}
         </aside>
       </div>
       <Dialog open={codeOpen} title={`${block.title} code`} onClose={() => setCodeOpen(false)} wide actions={<button type="button" className="btn btn-primary" onClick={() => setCodeOpen(false)}>Done</button>}>

@@ -10,7 +10,7 @@ export interface XY {
   y: number;
 }
 
-const COLUMN: Record<NodeKind, number> = { page: 0, component: 1, event: 2, api: 3, store: 4, route: 4, client: 4 };
+const COLUMN: Record<NodeKind, number> = { page: 0, component: 1, event: 2, api: 3, store: 4, route: 4, client: 4, connector: 5 };
 export const NODE_WIDTH = 230;
 const COL_GAP = 290;
 const ROW_GAP = 28;

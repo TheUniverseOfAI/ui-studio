@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { SECTIONS, LIBRARY } from '../lib/blocks/registry';
 import type { BlockInstance } from '../lib/page-model';
-import { IconDrag, IconPlus } from '../components/Icons';
+import { IconCopy, IconDrag, IconPlus, IconTrash } from '../components/Icons';
 import { isBlockDrag, readDrag, setDrag, type DragItem } from './dnd';
 
 interface Props {
@@ -12,15 +12,23 @@ interface Props {
   onAdd: (item: DragItem) => void;
   onDragState: (dragging: boolean) => void;
   onRemove: (id: string) => void;
+  onDuplicate?: (id: string) => void;
+  /** The page whose layers these are. */
+  pageName?: string;
+  /** The pages list, shown above the layers. */
+  pages?: ReactNode;
 }
 
 export const sectionTitle = (component: string) => SECTIONS[component]?.title ?? component;
 
-export function Layers({ blocks, selected, onSelect, onDrop, onAdd, onDragState, onRemove }: Props) {
+export function Layers({ blocks, selected, onSelect, onDrop, onAdd, onDragState, onRemove, onDuplicate, pageName = 'Home', pages }: Props) {
   const [over, setOver] = useState<number | null>(null);
   return (
-    <aside className="ws-left" aria-label="Layers and blocks">
-      <div className="eyebrow">Layers</div>
+    <aside className="ws-left" aria-label="Pages, layers and blocks">
+      {pages}
+      <div className="eyebrow" style={{ marginTop: pages ? 12 : 0 }}>
+        Layers
+      </div>
       <ul
         className="layers"
         aria-label="Page layers"
@@ -40,7 +48,7 @@ export function Layers({ blocks, selected, onSelect, onDrop, onAdd, onDragState,
       >
         <li>
           <button type="button" className={`tree${selected === null ? ' sel' : ''}`} onClick={() => onSelect(null)}>
-            Page: Home
+            Page: {pageName}
           </button>
         </li>
         {blocks.map((b, i) => (
@@ -68,16 +76,20 @@ export function Layers({ blocks, selected, onSelect, onDrop, onAdd, onDragState,
               className={`tree indent${selected === b.id ? ' sel' : ''}`}
               aria-current={selected === b.id ? 'true' : undefined}
               onClick={() => onSelect(b.id)}
-              onKeyDown={(e) => {
-                if ((e.key === 'Delete' || e.key === 'Backspace') && selected === b.id) {
-                  e.preventDefault();
-                  onRemove(b.id);
-                }
-              }}
             >
               <IconDrag className="drag-handle" />
               <span className="truncate">{sectionTitle(b.component)}</span>
             </button>
+            <span className="row-actions">
+              {onDuplicate && (
+                <button type="button" className="btn btn-ghost btn-icon btn-xs" aria-label={`Duplicate ${sectionTitle(b.component)}`} title="Duplicate" onClick={() => onDuplicate(b.id)}>
+                  <IconCopy size={12} />
+                </button>
+              )}
+              <button type="button" className="btn btn-ghost btn-icon btn-xs" aria-label={`Delete ${sectionTitle(b.component)}`} title="Delete" onClick={() => onRemove(b.id)}>
+                <IconTrash size={12} />
+              </button>
+            </span>
           </li>
         ))}
         {over === blocks.length && blocks.length > 0 && <li className="drop-end" aria-hidden="true" />}
