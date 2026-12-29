@@ -403,3 +403,7 @@ li:hover > .row-actions, li:focus-within > .row-actions, .layer-row:hover > .row
 .coverage-refs { display: flex; flex-wrap: wrap; gap: var(--sp-1); list-style: none; margin: 0; padding: 0; }
 .coverage-refs li { padding: 1px var(--sp-2); border-radius: 999px; background: var(--gc-surface-2); font-size: var(--text-xs); }
 .coverage-table p { margin: var(--sp-1) 0 0; }
+
+/* Notes above every screen: offline, and a new version ready */
+.app-notices { position: fixed; z-index: 90; left: 50%; bottom: var(--sp-4); transform: translateX(-50%); display: grid; gap: var(--sp-2); width: min(520px, calc(100% - 32px)); background: none; }
+.app-notice { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); padding: var(--sp-3) var(--sp-4); background: var(--gc-surface); border: 1px solid var(--gc-border-strong); border-radius: var(--r-md); box-shadow: var(--sh-lg); font-size: var(--text-sm); }
