@@ -115,7 +115,7 @@ export function packageJson(name: string, stack: Stack): string {
         private: true,
         version: '0.1.0',
         type: 'module',
-        scripts: { dev: 'vite', build: isTs(stack) ? 'tsc --noEmit && vite build' : 'vite build', test: 'vitest run' },
+        scripts: { dev: 'vite', build: isTs(stack) ? 'tsc --noEmit && vite build' : 'vite build', preview: 'vite preview', test: 'vitest run --passWithNoTests' },
         ...(stack.pm ? { packageManager: `${stack.pm}@${PM_PINS[stack.pm]}` } : {}),
         dependencies: deps,
         devDependencies: dev,

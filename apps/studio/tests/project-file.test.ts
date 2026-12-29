@@ -79,3 +79,20 @@ describe('projects as JSON files', () => {
     expect(bad((o) => (o.version = 99))).toMatchObject({ ok: false, error: expect.stringMatching(/newer UI Studio/) });
   });
 });
+
+describe('code export', () => {
+  it('puts every project file in one folder, with nothing from the Canvas preview', async () => {
+    const { exportFiles, runSteps } = await import('../src/lib/export');
+    let p = insertSections(createProject('Acme Store!', defaultSetup('react', '18')), ['Section']).project;
+    p = insertSections(p, ['Heading'], 0, 'Home', p.page.blocks[0].id).project;
+    const files = exportFiles(p);
+    const paths = Object.keys(files);
+    expect(paths.every((x) => x.startsWith('acme-store/'))).toBe(true);
+    expect(paths.length).toBe(Object.keys(p.files).length);
+    for (const f of ['package.json', 'index.html', 'vite.config.ts', 'tsconfig.json', 'README.md', '.gitignore', 'src/main.tsx', 'src/pages/Home.tsx', 'src/blocks/Section.tsx']) expect(paths).toContain(`acme-store/${f}`);
+    expect(Object.values(files).join('\n')).not.toMatch(/UsBlock|__usBlock|data-us-/);
+    expect(JSON.parse(files['acme-store/package.json']).scripts).toMatchObject({ dev: 'vite', build: 'tsc --noEmit && vite build', preview: 'vite preview' });
+    expect(runSteps(p)).toEqual(['cd acme-store', 'npm install', 'npm run dev']);
+    expect(runSteps({ ...p, stack: { ...p.stack, pm: 'pnpm' } })).toEqual(['cd acme-store', 'corepack enable', 'pnpm install', 'pnpm dev']);
+  });
+});

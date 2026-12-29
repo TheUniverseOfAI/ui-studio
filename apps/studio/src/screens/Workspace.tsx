@@ -6,6 +6,8 @@ import type { Diagnostic } from '../lib/bundler';
 import { CheckRunner, type CheckReport, type Theme } from '../lib/checks/a11y';
 import { flatBlocks, pageFilePath, previewPageFile } from '../lib/page-model';
 import { projectFileName, projectToJson } from '../lib/project-file';
+import { exportFiles, folderName, runSteps } from '../lib/export';
+import { Dialog } from '../components/Dialog';
 import { prepareDownloads, saveFiles } from '../lib/download';
 import { runtimeTarget } from '../lib/pinning';
 import * as P from '../lib/project';
@@ -80,6 +82,8 @@ export function Workspace({ project }: { project: Project }) {
   const moving = useRef<string | null>(null);
   const [editReq, setEditReq] = useState<{ id: string; prop: string; nonce: number } | null>(null);
   const [hint, setHint] = useState<string | null>(null);
+  const [exporting, setExporting] = useState(false);
+  const [exportNote, setExportNote] = useState<string | null>(null);
   const [lastMs, setLastMs] = useState<number | null>(null);
   const [renaming, setRenaming] = useState(false);
   const firstFrame = useRef<HTMLDivElement>(null);
@@ -635,20 +639,9 @@ export function Workspace({ project }: { project: Project }) {
           <IconPipeline />
           <span className="hide-md">Pipeline</span>
         </button>
-        <button
-          type="button"
-          className="btn btn-outline"
-          aria-label="Save as JSON"
-          title="Saves the whole project (pages, blocks, code and settings) as one JSON file you can import later"
-          onPointerEnter={() => void prepareDownloads()}
-          onClick={() =>
-            void saveFiles({ [projectFileName(project.name)]: projectToJson(project) }, `${projectFileName(project.name)}.zip`).then((o) =>
-              setHint(o === 'failed' ? 'Downloads are blocked here. Open Projects and use Export all from a browser tab.' : o === 'declined' ? 'Saving the JSON file was cancelled.' : `Saved ${projectFileName(project.name)}. Import it from Projects to open it again.`),
-            )
-          }
-        >
+        <button type="button" className="btn btn-outline" aria-label="Export" title="Download the code to run, or save the project as JSON" onPointerEnter={() => void prepareDownloads()} onClick={() => setExporting(true)}>
           <IconDownload />
-          <span className="hide-md">Save as JSON</span>
+          <span className="hide-md">Export</span>
         </button>
         <button type="button" className={`btn ${dock.open && dock.tab === 'code' ? 'btn-primary' : 'btn-outline'}`} aria-pressed={dock.open && dock.tab === 'code'} onClick={() => setDock((d) => (d.open && d.tab === 'code' ? { ...d, open: false } : { ...d, open: true, tab: 'code' }))}>
           <IconCode />
@@ -707,6 +700,50 @@ export function Workspace({ project }: { project: Project }) {
         {view === 'graph' && <GraphPanel project={project} graph={graph} mode="full" selection={graphSel} focus={focus} preview={preview} colorMode={appTheme} onSelect={selectInGraph} onReveal={onReveal} onBlockAdded={(id) => selectBlock(id, false)} />}
       </main>
 
+      <Dialog
+        open={exporting}
+        title="Export this project"
+        onClose={() => {
+          setExporting(false);
+          setExportNote(null);
+        }}
+        actions={
+          <button type="button" className="btn btn-ghost" onClick={() => (setExporting(false), setExportNote(null))}>
+            Close
+          </button>
+        }
+      >
+        <div className="export-options">
+          <section className="export-option">
+            <h3 className="font-semibold text-sm">Code to run</h3>
+            <p className="text-sm text-muted">Every file in one folder, the same code as in the code drawer. It runs on its own, with no UI Studio needed:</p>
+            <pre className="mono text-xs export-steps">{runSteps(project).join('\n')}</pre>
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              onClick={() => void saveFiles(exportFiles(project), `${folderName(project.name)}.zip`).then((o) => setExportNote(o === 'failed' ? 'Downloads are blocked here.' : o === 'declined' ? 'Cancelled.' : `Saved ${folderName(project.name)}.zip.`))}
+            >
+              <IconDownload /> Download code (.zip)
+            </button>
+          </section>
+          <section className="export-option">
+            <h3 className="font-semibold text-sm">Project file</h3>
+            <p className="text-sm text-muted">Pages, blocks, code and settings in one JSON file. Import it on Projects, in this or another browser, to keep working.</p>
+            <button
+              type="button"
+              className="btn btn-outline btn-sm"
+              onClick={() => void saveFiles({ [projectFileName(project.name)]: projectToJson(project) }, `${projectFileName(project.name)}.zip`).then((o) => setExportNote(o === 'failed' ? 'Downloads are blocked here.' : o === 'declined' ? 'Cancelled.' : `Saved ${projectFileName(project.name)}.`))}
+            >
+              <IconDownload /> Save as JSON
+            </button>
+          </section>
+          {exportNote && (
+            <p className="text-sm" role="status">
+              {exportNote}
+            </p>
+          )}
+        </div>
+      </Dialog>
       <BlockPicker
         open={picker != null}
         title={picker?.title ?? 'Insert a block'}
