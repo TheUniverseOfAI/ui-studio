@@ -42,7 +42,7 @@ export function AppShell({ brand = 'Acme', items = 'Dashboard:/, Orders, Custome
       return { name, path: (path ?? slug(name)).replace(/^\//, '') };
     });
   const shell = h('div', { class: 'ui-shell' });
-  const menuBtn = h('button', { type: 'button', class: 'ui-icon-btn ui-shell-menu-btn', 'aria-expanded': 'false', 'aria-controls': `${id}-nav` }, h('span', { 'aria-hidden': 'true' }, '☰'), h('span', { class: 'ui-sr-only' }, 'Menu'));
+  const menuBtn = h('button', { type: 'button', class: 'ui-icon-btn ui-shell-menu-btn', 'aria-expanded': 'false', 'aria-controls': `${id}-nav` }, h('span', { class: 'ui-ico ui-ico-menu', 'aria-hidden': 'true' }), h('span', { class: 'ui-sr-only' }, 'Menu'));
   const setMenu = (open) => {
     shell.classList.toggle('ui-shell-menu-open', open);
     menuBtn.setAttribute('aria-expanded', String(open));
@@ -54,7 +54,7 @@ export function AppShell({ brand = 'Acme', items = 'Dashboard:/, Orders, Custome
   const setFold = (on) => {
     shell.classList.toggle('ui-shell-collapsed', on);
     fold.setAttribute('aria-pressed', String(on));
-    foldMark.textContent = on ? '»' : '«';
+    foldMark.className = `ui-ico ui-ico-${on ? 'chevrons-right' : 'chevrons-left'}`;
     anchors.forEach((a, i) => (on ? a.setAttribute('title', links[i].name) : a.removeAttribute('title')));
   };
   fold.addEventListener('click', () => {

@@ -35,7 +35,7 @@ export function StatusState({ state = 'empty', what = 'orders' }: StatusStatePro
   return (
     <div className={`ui-state ui-state-${state}`} role={urgent ? 'alert' : 'status'}>
       <span className="ui-state-mark" aria-hidden="true">
-        {state === 'success' ? '✓' : state === 'error' || state === 'forbidden' ? '!' : '○'}
+        <span className={`ui-ico ui-ico-${state === 'success' ? 'check' : state === 'error' || state === 'forbidden' ? 'alert' : 'circle'}`} />
       </span>
       <h3>{c.title.replace('this', what)}</h3>
       <p className="ui-muted">{c.text}</p>

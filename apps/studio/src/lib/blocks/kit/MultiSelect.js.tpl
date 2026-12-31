@@ -16,7 +16,7 @@ export function MultiSelect({ label = 'Skills', options = 'Design, Research, Wri
   const choices = () => all.filter((o) => !values.includes(o) && o.toLowerCase().includes(input.value.toLowerCase()));
 
   function render() {
-    chips.replaceChildren(...values.map((v) => h('li', { class: 'ui-chip' }, v, h('button', { type: 'button', 'aria-label': `Remove ${v}`, onclick: () => remove(v) }, '×'))));
+    chips.replaceChildren(...values.map((v) => h('li', { class: 'ui-chip' }, v, h('button', { type: 'button', 'aria-label': `Remove ${v}`, onclick: () => remove(v) }, h('span', { class: 'ui-ico ui-ico-close', 'aria-hidden': 'true' })))));
     const c = choices();
     const show = open && c.length > 0;
     active = Math.min(active, Math.max(c.length - 1, 0));

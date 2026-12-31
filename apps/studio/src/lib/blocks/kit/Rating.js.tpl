@@ -6,7 +6,7 @@ const WORDS = ['Poor', 'Fair', 'Good', 'Very good', 'Excellent'];
 export function Rating({ label = 'Rate your order', value = '4' } = {}) {
   const name = uid('rating');
   const hint = h('p', { class: 'ui-hint' });
-  const stars = WORDS.map((word, i) => h('label', { class: 'ui-star' }, h('input', { class: 'ui-sr-only', type: 'radio', name, value: i + 1, onchange: () => set(i + 1) }), h('span', { 'aria-hidden': 'true' }, '★'), h('span', { class: 'ui-sr-only' }, `${i + 1} of 5, ${word}`)));
+  const stars = WORDS.map((word, i) => h('label', { class: 'ui-star' }, h('input', { class: 'ui-sr-only', type: 'radio', name, value: i + 1, onchange: () => set(i + 1) }), h('span', { class: 'ui-ico ui-ico-star', 'aria-hidden': 'true' }), h('span', { class: 'ui-sr-only' }, `${i + 1} of 5, ${word}`)));
   function set(v) {
     stars.forEach((s, i) => {
       s.classList.toggle('ui-star-on', i < v);

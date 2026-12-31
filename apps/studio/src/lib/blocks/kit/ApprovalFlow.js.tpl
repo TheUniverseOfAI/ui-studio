@@ -16,7 +16,7 @@ export function ApprovalFlow({ item = 'Refund of $36 for order 1040', stages = '
   const log = h('ol', { class: 'ui-history' });
   function render() {
     const done = at >= list.length - 1;
-    steps.replaceChildren(...list.map((s, i) => { const tick = i < at || (done && i === at); return h('li', { class: tick ? 'ui-wizard-done' : null, 'aria-current': i === at && !done ? 'step' : null }, h('span', { 'aria-hidden': 'true' }, tick ? '✓' : String(i + 1)), ` ${s}`); }));
+    steps.replaceChildren(...list.map((s, i) => { const tick = i < at || (done && i === at); return h('li', { class: tick ? 'ui-wizard-done' : null, 'aria-current': i === at && !done ? 'step' : null }, tick ? h('span', { class: 'ui-ico ui-ico-check', 'aria-hidden': 'true' }) : h('span', { 'aria-hidden': 'true' }, String(i + 1)), ` ${s}`); }));
     status.className = declined ? 'ui-alert' : done ? 'ui-success' : 'ui-muted';
     status.textContent = declined ? 'Sent back to the person who asked.' : done ? 'Approved. The person who asked has been told.' : `Waiting for ${list[at]}.`;
     card.hidden = done || declined;

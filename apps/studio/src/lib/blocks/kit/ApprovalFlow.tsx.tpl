@@ -28,7 +28,7 @@ export function ApprovalFlow({ item = 'Refund of $36 for order 1040', stages = '
         <ol className="ui-wizard-steps" aria-label="Stages">
           {list.map((s, i) => (
             <li key={s} className={i < at || (done && i === at) ? 'ui-wizard-done' : undefined} aria-current={i === at && !done ? 'step' : undefined}>
-              <span aria-hidden="true">{i < at || (done && i === at) ? '✓' : i + 1}</span> {s}
+              {i < at || (done && i === at) ? <span className="ui-ico ui-ico-check" aria-hidden="true" /> : <span aria-hidden="true">{i + 1}</span>} {s}
             </li>
           ))}
         </ol>

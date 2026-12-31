@@ -17,7 +17,7 @@ export function SortableList({ heading = 'Menu order', items = 'Home, Shop, Pric
   function render() {
     ol.replaceChildren(
       ...list.map((item, i) => {
-        const li = h('li', { class: 'ui-row', draggable: 'true' }, h('span', {}, h('span', { class: 'ui-handle', 'aria-hidden': 'true' }, '⋮⋮'), ` ${item}`), h('span', { class: 'ui-board-moves' }, h('button', { type: 'button', class: 'ui-icon-btn', disabled: i === 0, 'aria-label': `Move ${item} up`, onclick: () => move(i, i - 1, 'up') }, '↑'), h('button', { type: 'button', class: 'ui-icon-btn', disabled: i === list.length - 1, 'aria-label': `Move ${item} down`, onclick: () => move(i, i + 1, 'down') }, '↓')));
+        const li = h('li', { class: 'ui-row', draggable: 'true' }, h('span', {}, h('span', { class: 'ui-handle ui-ico ui-ico-grip', 'aria-hidden': 'true' }), ` ${item}`), h('span', { class: 'ui-board-moves' }, h('button', { type: 'button', class: 'ui-icon-btn', disabled: i === 0, 'aria-label': `Move ${item} up`, onclick: () => move(i, i - 1, 'up') }, h('span', { class: 'ui-ico ui-ico-arrow-up', 'aria-hidden': 'true' })), h('button', { type: 'button', class: 'ui-icon-btn', disabled: i === list.length - 1, 'aria-label': `Move ${item} down`, onclick: () => move(i, i + 1, 'down') }, h('span', { class: 'ui-ico ui-ico-arrow-down', 'aria-hidden': 'true' }))));
         li.addEventListener('dragstart', () => { drag = i; li.classList.add('ui-row-dragging'); });
         li.addEventListener('dragend', () => { drag = null; li.classList.remove('ui-row-dragging'); });
         li.addEventListener('dragover', (e) => e.preventDefault());

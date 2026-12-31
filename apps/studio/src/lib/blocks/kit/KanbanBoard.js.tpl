@@ -43,7 +43,7 @@ export function KanbanBoard({ heading = 'Board', columns = 'To do, Doing, Done' 
           { class: 'ui-board-col', 'aria-label': name },
           h('h3', {}, `${name} `, h('span', { class: 'ui-badge' }, String(cards.filter((c) => c.col === ci).length))),
           h('ul', {}, cards.filter((c) => c.col === ci).map((c) => {
-            const li = h('li', { class: 'ui-board-card', draggable: 'true' }, h('span', {}, c.title), h('span', { class: 'ui-board-moves' }, h('button', { type: 'button', class: 'ui-icon-btn', disabled: ci === 0, 'aria-label': `Move ${c.title} to ${cols[ci - 1] ?? ''}`, onclick: () => move(c, ci - 1) }, '←'), h('button', { type: 'button', class: 'ui-icon-btn', disabled: ci === cols.length - 1, 'aria-label': `Move ${c.title} to ${cols[ci + 1] ?? ''}`, onclick: () => move(c, ci + 1) }, '→')));
+            const li = h('li', { class: 'ui-board-card', draggable: 'true' }, h('span', {}, c.title), h('span', { class: 'ui-board-moves' }, h('button', { type: 'button', class: 'ui-icon-btn', disabled: ci === 0, 'aria-label': `Move ${c.title} to ${cols[ci - 1] ?? ''}`, onclick: () => move(c, ci - 1) }, h('span', { class: 'ui-ico ui-ico-arrow-left', 'aria-hidden': 'true' })), h('button', { type: 'button', class: 'ui-icon-btn', disabled: ci === cols.length - 1, 'aria-label': `Move ${c.title} to ${cols[ci + 1] ?? ''}`, onclick: () => move(c, ci + 1) }, h('span', { class: 'ui-ico ui-ico-arrow-right', 'aria-hidden': 'true' }))));
             li.addEventListener('dragstart', () => (dragging = c));
             li.addEventListener('dragend', () => (dragging = null));
             return li;

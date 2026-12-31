@@ -67,17 +67,19 @@ export function Chart({ title = 'Orders this week', kind = 'bar', data = 'Mon:12
       <figcaption id={`${id}-title`} className="ui-chart-title">
         {title}
       </figcaption>
-      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={summary} className="ui-chart-svg">
-        {kind !== 'donut' ? <line x1={pad} x2={W - pad} y1={H - pad} y2={H - pad} stroke="var(--gc-border-strong)" /> : null}
-        {shape}
-        {kind !== 'donut'
-          ? points.map((p, i) => (
-              <text key={p.label} x={pad + step * i + step / 2} y={H - 8} textAnchor="middle" className="ui-chart-label">
-                {p.label}
-              </text>
-            ))
-          : null}
-      </svg>
+      <div className="ui-chart-plot">
+        <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={summary} className="ui-chart-svg">
+          {kind !== 'donut' ? <line x1={pad} x2={W - pad} y1={H - pad} y2={H - pad} stroke="var(--gc-border-strong)" /> : null}
+          {shape}
+        </svg>
+        {kind !== 'donut' ? (
+          <ol className="ui-chart-axis" aria-hidden="true" style={{ gridTemplateColumns: `repeat(${Math.max(1, points.length)}, 1fr)`, padding: `0 ${(pad / W) * 100}%` }}>
+            {points.map((p) => (
+              <li key={p.label}>{p.label}</li>
+            ))}
+          </ol>
+        ) : null}
+      </div>
       {kind === 'donut' ? (
         <ul className="ui-chart-legend">
           {points.map((p, i) => (

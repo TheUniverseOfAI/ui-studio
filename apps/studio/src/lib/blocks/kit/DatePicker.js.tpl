@@ -14,7 +14,7 @@ export function DatePicker({ label = 'Delivery date', value = '', min = '' } = {
   const allowed = (d) => !earliest || iso(d) >= iso(earliest);
   const shown = h('span', { id: `${id}-value` });
   const hidden = h('input', { type: 'hidden', name: label });
-  const button = h('button', { type: 'button', class: 'ui-input ui-date-button', 'aria-haspopup': 'dialog', 'aria-expanded': 'false', 'aria-labelledby': `${id}-label ${id}-value` }, shown, h('span', { 'aria-hidden': 'true' }, '▦'));
+  const button = h('button', { type: 'button', class: 'ui-input ui-date-button', 'aria-haspopup': 'dialog', 'aria-expanded': 'false', 'aria-labelledby': `${id}-label ${id}-value` }, shown, h('span', { class: 'ui-ico ui-ico-calendar', 'aria-hidden': 'true' }));
   const title = h('span', { 'aria-live': 'polite' });
   const body = h('tbody');
   const grid = h('table', { class: 'ui-calendar-grid', role: 'grid' }, h('thead', {}, h('tr', {}, DAYS.map((d) => h('th', { scope: 'col', abbr: d }, d)))), body);
@@ -22,7 +22,7 @@ export function DatePicker({ label = 'Delivery date', value = '', min = '' } = {
   const panel = h(
     'div',
     { class: 'ui-calendar', role: 'dialog', 'aria-label': `Pick ${label.toLowerCase()}`, hidden: true },
-    h('div', { class: 'ui-calendar-head' }, h('button', { type: 'button', class: 'ui-icon-btn', 'aria-label': 'Previous month', onclick: month(-1) }, '‹'), title, h('button', { type: 'button', class: 'ui-icon-btn', 'aria-label': 'Next month', onclick: month(1) }, '›')),
+    h('div', { class: 'ui-calendar-head' }, h('button', { type: 'button', class: 'ui-icon-btn', 'aria-label': 'Previous month', onclick: month(-1) }, h('span', { class: 'ui-ico ui-ico-chevron-left', 'aria-hidden': 'true' })), title, h('button', { type: 'button', class: 'ui-icon-btn', 'aria-label': 'Next month', onclick: month(1) }, h('span', { class: 'ui-ico ui-ico-chevron-right', 'aria-hidden': 'true' }))),
     grid,
   );
   const setOpen = (open) => {

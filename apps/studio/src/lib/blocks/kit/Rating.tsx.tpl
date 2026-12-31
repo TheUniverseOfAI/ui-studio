@@ -15,7 +15,7 @@ export function Rating({ label = 'Rate your order', value = '4' }: RatingProps) 
         {WORDS.map((word, i) => (
           <label key={word} className={i < v ? 'ui-star ui-star-on' : 'ui-star'}>
             <input className="ui-sr-only" type="radio" name={id} value={i + 1} checked={v === i + 1} onChange={() => setV(i + 1)} />
-            <span aria-hidden="true">★</span>
+            <span className="ui-ico ui-ico-star" aria-hidden="true" />
             <span className="ui-sr-only">
               {i + 1} of 5, {word}
             </span>

@@ -54,7 +54,6 @@ export function Chart({ title = 'Orders this week', kind = 'bar', data = 'Mon:12
       chart.append(svg('path', { d: points.map((p, i) => `${i ? 'L' : 'M'}${pad + step * i + step / 2},${y(p.value)}`).join(' '), fill: 'none', stroke: 'var(--gc-primary)', 'stroke-width': 2.5, 'stroke-linejoin': 'round' }));
       points.forEach((p, i) => chart.append(svg('circle', { cx: pad + step * i + step / 2, cy: y(p.value), r: 3.5, fill: 'var(--gc-primary)' })));
     } else points.forEach((p, i) => chart.append(svg('rect', { x: pad + step * i + step * 0.2, y: y(p.value), width: step * 0.6, height: H - pad - y(p.value), rx: 3, fill: 'var(--gc-primary)' })));
-    points.forEach((p, i) => chart.append(svg('text', { x: pad + step * i + step / 2, y: H - 8, 'text-anchor': 'middle', class: 'ui-chart-label' }, p.label)));
   }
   const table = el('table', { id: `${id}-table`, class: 'ui-table', hidden: true }, el('thead', {}, el('tr', {}, el('th', { scope: 'col' }, 'Label'), el('th', { scope: 'col' }, 'Value'))), el('tbody', {}, points.map((p) => el('tr', {}, el('td', {}, p.label), el('td', {}, fmt(p.value))))));
   const toggle = el('button', { type: 'button', class: 'ui-link-btn', 'aria-expanded': 'false', 'aria-controls': `${id}-table` }, 'Show the numbers');
@@ -71,5 +70,10 @@ export function Chart({ title = 'Orders this week', kind = 'bar', data = 'Mon:12
           return el('li', {}, key, `${p.label} ${total ? Math.round((p.value / total) * 100) : 0}%`);
         }))
       : null;
-  return el('figure', { class: 'ui-chart', 'aria-labelledby': `${id}-title` }, el('figcaption', { id: `${id}-title`, class: 'ui-chart-title' }, title), chart, legend, toggle, table);
+  const axis = kind === 'donut' ? null : el('ol', { class: 'ui-chart-axis', 'aria-hidden': 'true' }, points.map((p) => el('li', {}, p.label)));
+  if (axis) {
+    axis.style.gridTemplateColumns = `repeat(${Math.max(1, points.length)}, 1fr)`;
+    axis.style.padding = `0 ${(pad / W) * 100}%`;
+  }
+  return el('figure', { class: 'ui-chart', 'aria-labelledby': `${id}-title` }, el('figcaption', { id: `${id}-title`, class: 'ui-chart-title' }, title), el('div', { class: 'ui-chart-plot' }, chart, axis), legend, toggle, table);
 }

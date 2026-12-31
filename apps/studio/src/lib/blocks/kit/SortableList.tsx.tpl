@@ -31,17 +31,15 @@ export function SortableList({ heading = 'Menu order', items = 'Home, Shop, Pric
           {list.map((item, i) => (
             <li key={item} className={`ui-row${drag === i ? ' ui-row-dragging' : ''}`} draggable onDragStart={() => setDrag(i)} onDragOver={(e) => e.preventDefault()} onDrop={(e) => drop(e, i)} onDragEnd={() => setDrag(null)}>
               <span>
-                <span className="ui-handle" aria-hidden="true">
-                  ⋮⋮
-                </span>{' '}
+                <span className="ui-handle ui-ico ui-ico-grip" aria-hidden="true" />{' '}
                 {item}
               </span>
               <span className="ui-board-moves">
                 <button type="button" className="ui-icon-btn" disabled={i === 0} aria-label={`Move ${item} up`} onClick={() => move(i, i - 1)}>
-                  ↑
+                  <span className="ui-ico ui-ico-arrow-up" aria-hidden="true" />
                 </button>
                 <button type="button" className="ui-icon-btn" disabled={i === list.length - 1} aria-label={`Move ${item} down`} onClick={() => move(i, i + 1)}>
-                  ↓
+                  <span className="ui-ico ui-ico-arrow-down" aria-hidden="true" />
                 </button>
               </span>
             </li>

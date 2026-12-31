@@ -14,7 +14,7 @@ export function SplitButton({ label = 'Save', items = 'Save as draft, Save and c
   );
   const menu = h('ul', { id, class: 'ui-menu', role: 'menu', 'aria-label': `More ${label.toLowerCase()} options`, hidden: true }, buttons.map((b) => h('li', { role: 'none' }, b)));
   const main = h('button', { type: 'button', class: 'ui-btn ui-btn-primary', onclick: () => { status.textContent = `${label}: done`; } }, label);
-  const button = h('button', { type: 'button', class: 'ui-btn ui-btn-primary ui-split-toggle', 'aria-label': `More ${label.toLowerCase()} options`, 'aria-haspopup': 'menu', 'aria-expanded': 'false', 'aria-controls': id }, h('span', { 'aria-hidden': 'true' }, '▾'));
+  const button = h('button', { type: 'button', class: 'ui-btn ui-btn-primary ui-split-toggle', 'aria-label': `More ${label.toLowerCase()} options`, 'aria-haspopup': 'menu', 'aria-expanded': 'false', 'aria-controls': id }, h('span', { class: 'ui-ico ui-ico-chevron-down', 'aria-hidden': 'true' }));
 
   function focusItem(i) {
     active = (i + options.length) % options.length;

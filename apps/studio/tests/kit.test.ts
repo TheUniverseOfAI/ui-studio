@@ -3,6 +3,8 @@
  * defaults, type-checks in each React version, renders with blocks nested in
  * its containers, and its controls work with the mouse and keyboard.
  */
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { jsTemplate, templateDefaults, tsxTemplate } from '../src/lib/blocks/kit';
 import { KIT } from '../src/lib/blocks/kit/catalog';
@@ -80,6 +82,24 @@ describe('kit blocks type-check', () => {
       expect(typecheck(p.files, v === '17', true, v)).toEqual([]);
     });
   }
+});
+
+describe('kit icons', () => {
+  const files = import.meta.glob('../src/lib/blocks/kit/*.tpl', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
+  const css = readFileSync(join(__dirname, '../../../packages/tokens/src/starter.css'), 'utf8');
+
+  it('draws icons as decorative masks, not symbol characters a checker cannot read', () => {
+    for (const [path, src] of Object.entries(files)) {
+      const code = src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+      expect(code.match(/[←→↑↓★✓▾▸×−☰»«♥♡▦‹›○⋮]/g), path).toBeNull();
+    }
+  });
+
+  it('defines every icon a block uses', () => {
+    const used = new Set(Object.values(files).flatMap((src) => [...src.matchAll(/ui-ico-([a-z-]+)(?![a-z-]*\$)/g)].map((m) => m[1])));
+    for (const name of ['plus', 'minus', 'check', 'chevron-right', 'chevron-down', 'heart', 'heart-outline', 'circle', 'alert', 'dot', 'chevrons-left', 'chevrons-right']) used.add(name);
+    for (const name of used) expect(css, name).toContain(`.ui-ico-${name} {`);
+  });
 });
 
 describe('kit blocks on a page', () => {

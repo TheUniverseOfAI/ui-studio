@@ -50,16 +50,16 @@ export function DatePicker({ label = 'Delivery date', value = '', min = '' }: Da
       </span>
       <button ref={button} type="button" className="ui-input ui-date-button" aria-haspopup="dialog" aria-expanded={open} aria-labelledby={`${id}-label ${id}-value`} onClick={() => setOpen(!open)}>
         <span id={`${id}-value`}>{picked ? picked.toLocaleDateString(undefined, { dateStyle: 'medium' }) : 'Pick a date'}</span>
-        <span aria-hidden="true">▦</span>
+        <span className="ui-ico ui-ico-calendar" aria-hidden="true" />
       </button>
       <div className="ui-calendar" role="dialog" aria-label={`Pick ${label.toLowerCase()}`} hidden={!open}>
         <div className="ui-calendar-head">
           <button type="button" className="ui-icon-btn" aria-label="Previous month" onClick={() => setFocus(new Date(focus.getFullYear(), focus.getMonth() - 1, 1, 12))}>
-            ‹
+            <span className="ui-ico ui-ico-chevron-left" aria-hidden="true" />
           </button>
           <span aria-live="polite">{month}</span>
           <button type="button" className="ui-icon-btn" aria-label="Next month" onClick={() => setFocus(new Date(focus.getFullYear(), focus.getMonth() + 1, 1, 12))}>
-            ›
+            <span className="ui-ico ui-ico-chevron-right" aria-hidden="true" />
           </button>
         </div>
         <table ref={grid} className="ui-calendar-grid" role="grid" aria-label={month} onKeyDown={onKey}>

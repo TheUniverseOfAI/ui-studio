@@ -74,7 +74,7 @@ export function MediaLibrary({ heading = 'Media' }: MediaLibraryProps) {
               <div className="ui-dialog-head">
                 <h2 id={`${id}-name`}>{open.name}</h2>
                 <button type="button" className="ui-icon-btn" aria-label="Close" onClick={() => setOpen(null)}>
-                  ×
+                  <span className="ui-ico ui-ico-close" aria-hidden="true" />
                 </button>
               </div>
               <div className="ui-media-large" style={{ background: `hsl(${open.hue} 45% 70%)` }} role="img" aria-label={open.alt || open.name} />

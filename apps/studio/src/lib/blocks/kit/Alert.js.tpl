@@ -11,7 +11,7 @@ export function Alert({ tone = 'info', title = 'New billing page', text = 'Invoi
       'div',
       { class: 'ui-banner-alert-actions' },
       actionLabel ? h('button', { type: 'button', class: 'ui-btn ui-btn-outline ui-btn-sm' }, actionLabel) : null,
-      dismissible === 'yes' ? h('button', { type: 'button', class: 'ui-icon-btn', 'aria-label': 'Dismiss', onclick: () => el.remove() }, '×') : null,
+      dismissible === 'yes' ? h('button', { type: 'button', class: 'ui-icon-btn', 'aria-label': 'Dismiss', onclick: () => el.remove() }, h('span', { class: 'ui-ico ui-ico-close', 'aria-hidden': 'true' })) : null,
     ),
   );
   return el;

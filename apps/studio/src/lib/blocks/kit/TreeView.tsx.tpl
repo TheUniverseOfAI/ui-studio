@@ -85,7 +85,7 @@ export function TreeView({ label = 'Files', items = 'Projects > Website > Home p
               }}
             >
               <span aria-hidden="true" className="ui-tree-mark">
-                {n.hasKids ? (open.has(i) ? '▾' : '▸') : '·'}
+                <span className={`ui-ico ui-ico-${n.hasKids ? (open.has(i) ? 'chevron-down' : 'chevron-right') : 'dot'}`} />
               </span>
               {n.name}
             </li>

@@ -16,7 +16,7 @@ export function Accordion({ labels = 'Shipping, Returns, Warranty', open = 'firs
           <h3>
             <button id={`${id}-head-${i}`} type="button" aria-expanded={!!shown[i]} aria-controls={`${id}-part-${i}`} onClick={() => toggle(i)}>
               {name}
-              <span aria-hidden="true">{shown[i] ? '−' : '+'}</span>
+              <span className={`ui-ico ui-ico-${shown[i] ? 'minus' : 'plus'}`} aria-hidden="true" />
             </button>
           </h3>
           <div id={`${id}-part-${i}`} role="region" aria-labelledby={`${id}-head-${i}`} className="ui-accordion-part" hidden={!shown[i]}>

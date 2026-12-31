@@ -30,7 +30,7 @@ export function Favorites({ heading = 'Products', items = 'Stoneware mug, Linen 
     render();
   };
   function render() {
-    grid.replaceChildren(...list.map((item) => h('li', { class: 'ui-card ui-fav-card' }, h('h3', {}, item), h('button', { type: 'button', class: 'ui-fav', 'aria-pressed': String(saved.includes(item)), 'aria-label': `Save ${item}`, onclick: () => toggle(item) }, h('span', { 'aria-hidden': 'true' }, saved.includes(item) ? '♥' : '♡')))));
+    grid.replaceChildren(...list.map((item) => h('li', { class: 'ui-card ui-fav-card' }, h('h3', {}, item), h('button', { type: 'button', class: 'ui-fav', 'aria-pressed': String(saved.includes(item)), 'aria-label': `Save ${item}`, onclick: () => toggle(item) }, h('span', { class: `ui-ico ui-ico-${saved.includes(item) ? 'heart' : 'heart-outline'}`, 'aria-hidden': 'true' })))));
     head.textContent = `Saved (${saved.length})`;
     box.replaceChildren(saved.length ? h('ul', { class: 'ui-rows' }, saved.map((s) => h('li', { class: 'ui-row' }, h('span', {}, s), h('button', { type: 'button', class: 'ui-btn ui-btn-outline ui-btn-sm', onclick: () => toggle(s) }, 'Remove', h('span', { class: 'ui-sr-only' }, ` ${s}`))))) : h('p', { class: 'ui-muted' }, 'Tap the heart on anything you want to find again.'));
   }

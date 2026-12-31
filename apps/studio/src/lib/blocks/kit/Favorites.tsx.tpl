@@ -41,7 +41,7 @@ export function Favorites({ heading = 'Products', items = 'Stoneware mug, Linen 
             <li key={item} className="ui-card ui-fav-card">
               <h3>{item}</h3>
               <button type="button" className="ui-fav" aria-pressed={saved.includes(item)} aria-label={`Save ${item}`} onClick={() => toggle(item)}>
-                <span aria-hidden="true">{saved.includes(item) ? '♥' : '♡'}</span>
+                <span className={`ui-ico ui-ico-${saved.includes(item) ? 'heart' : 'heart-outline'}`} aria-hidden="true" />
               </button>
             </li>
           ))}

@@ -57,7 +57,7 @@ export function SplitButton({ label = 'Save', items = 'Save as draft, Save and c
           {label}
         </button>
         <button ref={button} type="button" className="ui-btn ui-btn-primary ui-split-toggle" aria-label={`More ${label.toLowerCase()} options`} aria-haspopup="menu" aria-expanded={open} aria-controls={`${id}-menu`} onClick={() => (open ? setOpen(false) : openAt(0))} onKeyDown={onButtonKey}>
-          <span aria-hidden="true">▾</span>
+          <span className="ui-ico ui-ico-chevron-down" aria-hidden="true" />
         </button>
       </div>
       <ul ref={menu} id={`${id}-menu`} className="ui-menu" role="menu" aria-label={`More ${label.toLowerCase()} options`} hidden={!open} onKeyDown={onMenuKey}>

@@ -52,7 +52,7 @@ export function ShortcutsHelp({ shortcuts = '?|Show this list; /|Search; g then 
         <div className="ui-dialog-head">
           <h2 id={`${id}-t`}>Keyboard shortcuts</h2>
           <button type="button" className="ui-icon-btn" aria-label="Close" onClick={() => setOpen(false)}>
-            ×
+            <span className="ui-ico ui-ico-close" aria-hidden="true" />
           </button>
         </div>
         <dl className="ui-shortcuts">

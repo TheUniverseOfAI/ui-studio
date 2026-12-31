@@ -53,7 +53,7 @@ export function DropdownMenu({ label = 'Options', items = 'Rename, Duplicate, Mo
   return (
     <div className="ui-menu-wrap">
       <button ref={button} type="button" className="ui-btn ui-btn-outline" aria-haspopup="menu" aria-expanded={open} aria-controls={`${id}-menu`} onClick={() => (open ? setOpen(false) : openAt(0))} onKeyDown={onButtonKey}>
-        {label} <span aria-hidden="true">▾</span>
+        {label} <span className="ui-ico ui-ico-chevron-down" aria-hidden="true" />
       </button>
       <ul ref={menu} id={`${id}-menu`} className="ui-menu" role="menu" aria-label={label} hidden={!open} onKeyDown={onMenuKey}>
         {options.map((item, i) => (

@@ -61,10 +61,10 @@ export function KanbanBoard({ heading = 'Board', columns = 'To do, Doing, Done' 
                       <span>{c.title}</span>
                       <span className="ui-board-moves">
                         <button type="button" className="ui-icon-btn" disabled={ci === 0} aria-label={`Move ${c.title} to ${cols[ci - 1] ?? ''}`} onClick={() => move(c.id, ci - 1)}>
-                          ←
+                          <span className="ui-ico ui-ico-arrow-left" aria-hidden="true" />
                         </button>
                         <button type="button" className="ui-icon-btn" disabled={ci === cols.length - 1} aria-label={`Move ${c.title} to ${cols[ci + 1] ?? ''}`} onClick={() => move(c.id, ci + 1)}>
-                          →
+                          <span className="ui-ico ui-ico-arrow-right" aria-hidden="true" />
                         </button>
                       </span>
                     </li>

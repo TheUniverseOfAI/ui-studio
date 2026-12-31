@@ -12,7 +12,7 @@ export function DropdownMenu({ label = 'Options', items = 'Rename, Duplicate, Mo
     h('button', { type: 'button', role: 'menuitem', tabindex: i === 0 ? '0' : '-1', onclick: () => { status.textContent = `${item} chosen`; close(); } }, item),
   );
   const menu = h('ul', { id, class: 'ui-menu', role: 'menu', 'aria-label': label, hidden: true }, buttons.map((b) => h('li', { role: 'none' }, b)));
-  const button = h('button', { type: 'button', class: 'ui-btn ui-btn-outline', 'aria-haspopup': 'menu', 'aria-expanded': 'false', 'aria-controls': id }, `${label} `, h('span', { 'aria-hidden': 'true' }, '▾'));
+  const button = h('button', { type: 'button', class: 'ui-btn ui-btn-outline', 'aria-haspopup': 'menu', 'aria-expanded': 'false', 'aria-controls': id }, `${label} `, h('span', { class: 'ui-ico ui-ico-chevron-down', 'aria-hidden': 'true' }));
 
   function focusItem(i) {
     active = (i + options.length) % options.length;

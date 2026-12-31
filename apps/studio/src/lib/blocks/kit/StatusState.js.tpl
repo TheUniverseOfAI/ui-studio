@@ -28,7 +28,7 @@ export function StatusState({ state = 'empty', what = 'orders' } = {}) {
   return h(
     'div',
     { class: `ui-state ui-state-${state}`, role: urgent ? 'alert' : 'status' },
-    h('span', { class: 'ui-state-mark', 'aria-hidden': 'true' }, state === 'success' ? '✓' : state === 'error' || state === 'forbidden' ? '!' : '○'),
+    h('span', { class: 'ui-state-mark', 'aria-hidden': 'true' }, h('span', { class: `ui-ico ui-ico-${state === 'success' ? 'check' : state === 'error' || state === 'forbidden' ? 'alert' : 'circle'}` })),
     h('h3', {}, c.title.replace('this', what)),
     h('p', { class: 'ui-muted' }, c.text),
     button,

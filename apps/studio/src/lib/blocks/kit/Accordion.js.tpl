@@ -9,7 +9,7 @@ export function Accordion({ labels = 'Shipping, Returns, Warranty', open = 'firs
     { class: 'ui-accordion' },
     names.map((name, i) => {
       const start = open === 'all' || (open === 'first' && i === 0);
-      const mark = h('span', { 'aria-hidden': 'true' }, start ? '−' : '+');
+      const mark = h('span', { class: `ui-ico ui-ico-${start ? 'minus' : 'plus'}`, 'aria-hidden': 'true' });
       const part = h('div', { id: `${id}-part-${i}`, role: 'region', 'aria-labelledby': `${id}-head-${i}`, class: 'ui-accordion-part', hidden: !start }, children[i] ?? h('p', { class: 'ui-muted' }, `Nothing in ${name} yet.`));
       const button = h(
         'button',
@@ -21,7 +21,7 @@ export function Accordion({ labels = 'Shipping, Returns, Warranty', open = 'firs
           onclick: () => {
             part.hidden = !part.hidden;
             button.setAttribute('aria-expanded', String(!part.hidden));
-            mark.textContent = part.hidden ? '+' : '−';
+            mark.className = `ui-ico ui-ico-${part.hidden ? 'plus' : 'minus'}`;
           },
         },
         name,

@@ -43,7 +43,7 @@ export function TreeView({ label = 'Files', items = 'Projects > Website > Home p
     tree.replaceChildren(
       ...visible().map((i) => {
         const n = nodes[i];
-        const li = h('li', { role: 'treeitem', 'data-node': i, 'aria-level': n.depth + 1, 'aria-expanded': n.hasKids ? String(open.has(i)) : null, 'aria-selected': String(picked === i), tabindex: i === active ? '0' : '-1' }, h('span', { 'aria-hidden': 'true', class: 'ui-tree-mark' }, n.hasKids ? (open.has(i) ? '▾' : '▸') : '·'), n.name);
+        const li = h('li', { role: 'treeitem', 'data-node': i, 'aria-level': n.depth + 1, 'aria-expanded': n.hasKids ? String(open.has(i)) : null, 'aria-selected': String(picked === i), tabindex: i === active ? '0' : '-1' }, h('span', { 'aria-hidden': 'true', class: 'ui-tree-mark' }, h('span', { class: `ui-ico ui-ico-${n.hasKids ? (open.has(i) ? 'chevron-down' : 'chevron-right') : 'dot'}` })), n.name);
         li.style.paddingLeft = `${n.depth * 20 + 8}px`;
         li.addEventListener('click', () => {
           active = i;

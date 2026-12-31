@@ -87,7 +87,7 @@ export function Wizard({ title = 'Set up your workspace', submitLabel = 'Create 
       <ol className="ui-wizard-steps" aria-label="Steps">
         {STEPS.map((s, i) => (
           <li key={s} className={i < step ? 'ui-wizard-done' : undefined} aria-current={i === step ? 'step' : undefined}>
-            <span aria-hidden="true">{i < step ? '✓' : i + 1}</span> {s}
+            {i < step ? <span className="ui-ico ui-ico-check" aria-hidden="true" /> : <span aria-hidden="true">{i + 1}</span>} {s}
           </li>
         ))}
       </ol>

@@ -17,7 +17,7 @@ export function ShortcutsHelp({ shortcuts = '?|Show this list; /|Search; g then 
   const dialog = h(
     'dialog',
     { class: 'ui-dialog', 'aria-labelledby': `${id}-t` },
-    h('div', { class: 'ui-dialog-head' }, h('h2', { id: `${id}-t` }, 'Keyboard shortcuts'), h('button', { type: 'button', class: 'ui-icon-btn', 'aria-label': 'Close', onclick: close }, '×')),
+    h('div', { class: 'ui-dialog-head' }, h('h2', { id: `${id}-t` }, 'Keyboard shortcuts'), h('button', { type: 'button', class: 'ui-icon-btn', 'aria-label': 'Close', onclick: close }, h('span', { class: 'ui-ico ui-ico-close', 'aria-hidden': 'true' }))),
     h('dl', { class: 'ui-shortcuts' }, parse(shortcuts).map(([keys, action]) => h('div', {}, h('dt', {}, keys.split(' then ').map((k, i) => h('span', {}, i ? ' then ' : '', h('kbd', {}, k)))), h('dd', {}, action)))),
   );
   const open = () => {

@@ -7,7 +7,7 @@ export function BackLink({ label = 'Back to orders', to = '/orders' }: BackLinkP
   const path = to.replace(/^\//, '');
   return (
     <a className="ui-back" href={ROUTER ? `#/${path}` : `#${path || 'top'}`}>
-      <span aria-hidden="true">←</span> {label}
+      <span className="ui-ico ui-ico-arrow-left" aria-hidden="true" /> {label}
     </a>
   );
 }

@@ -50,7 +50,7 @@ export function MultiSelect({ label = 'Skills', options = 'Design, Research, Wri
             <li key={v} className="ui-chip">
               {v}
               <button type="button" aria-label={`Remove ${v}`} onClick={() => remove(v)}>
-                ×
+                <span className="ui-ico ui-ico-close" aria-hidden="true" />
               </button>
             </li>
           ))}

@@ -11,7 +11,7 @@ export function Modal({ buttonLabel = 'Invite people', title = 'Invite people', 
   const dialog = h(
     'dialog',
     { class: 'ui-dialog', 'aria-labelledby': `${id}-title`, 'aria-describedby': text ? `${id}-text` : null },
-    h('div', { class: 'ui-dialog-head' }, h('h2', { id: `${id}-title` }, title), h('button', { type: 'button', class: 'ui-icon-btn', 'aria-label': 'Close', onclick: close }, '×')),
+    h('div', { class: 'ui-dialog-head' }, h('h2', { id: `${id}-title` }, title), h('button', { type: 'button', class: 'ui-icon-btn', 'aria-label': 'Close', onclick: close }, h('span', { class: 'ui-ico ui-ico-close', 'aria-hidden': 'true' }))),
     text ? h('p', { id: `${id}-text`, class: 'ui-muted' }, text) : null,
     h('div', { class: 'ui-dialog-body' }, ...children),
     h('div', { class: 'ui-dialog-actions' }, h('button', { type: 'button', class: 'ui-btn ui-btn-outline', onclick: close }, 'Cancel'), h('button', { type: 'button', class: 'ui-btn ui-btn-primary', onclick: close }, confirmLabel)),

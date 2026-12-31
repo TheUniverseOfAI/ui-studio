@@ -40,7 +40,7 @@ export function Wizard({ title = 'Set up your workspace', submitLabel = 'Create 
     return h('div', { class: 'ui-field' }, h('label', { for: `${id}-${k}` }, label), input, errors[k] ? h('p', { id: `${id}-${k}-error`, class: 'ui-field-error' }, errors[k]) : null);
   };
   function render() {
-    steps.replaceChildren(...STEPS.map((s, i) => h('li', { class: i < step ? 'ui-wizard-done' : null, 'aria-current': i === step ? 'step' : null }, h('span', { 'aria-hidden': 'true' }, i < step ? '✓' : String(i + 1)), ` ${s}`)));
+    steps.replaceChildren(...STEPS.map((s, i) => h('li', { class: i < step ? 'ui-wizard-done' : null, 'aria-current': i === step ? 'step' : null }, i < step ? h('span', { class: 'ui-ico ui-ico-check', 'aria-hidden': 'true' }) : h('span', { 'aria-hidden': 'true' }, String(i + 1)), ` ${s}`)));
     live.textContent = `Step ${step + 1} of ${STEPS.length}: ${STEPS[step]}`;
     if (step === 0) body.replaceChildren(field('name', 'Your name'), field('email', 'Work email', 'email'));
     else if (step === 1)

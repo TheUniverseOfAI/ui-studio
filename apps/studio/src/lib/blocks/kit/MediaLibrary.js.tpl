@@ -24,7 +24,7 @@ export function MediaLibrary({ heading = 'Media' } = {}) {
     area.value = m.alt;
     const big = h('div', { class: 'ui-media-large', role: 'img', 'aria-label': m.alt || m.name });
     big.style.background = `hsl(${m.hue} 45% 70%)`;
-    const form = h('form', {}, h('div', { class: 'ui-dialog-head' }, h('h2', { id: `${id}-name` }, m.name), h('button', { type: 'button', class: 'ui-icon-btn', 'aria-label': 'Close', onclick: close }, '×')), big, h('div', { class: 'ui-field' }, h('label', { for: `${id}-alt` }, 'Description for screen readers'), area, h('p', { class: 'ui-hint' }, 'Say what the picture shows, in a sentence. Leave it empty only for decoration.')), h('div', { class: 'ui-dialog-actions' }, h('button', { type: 'submit', class: 'ui-btn ui-btn-primary' }, 'Save')));
+    const form = h('form', {}, h('div', { class: 'ui-dialog-head' }, h('h2', { id: `${id}-name` }, m.name), h('button', { type: 'button', class: 'ui-icon-btn', 'aria-label': 'Close', onclick: close }, h('span', { class: 'ui-ico ui-ico-close', 'aria-hidden': 'true' }))), big, h('div', { class: 'ui-field' }, h('label', { for: `${id}-alt` }, 'Description for screen readers'), area, h('p', { class: 'ui-hint' }, 'Say what the picture shows, in a sentence. Leave it empty only for decoration.')), h('div', { class: 'ui-dialog-actions' }, h('button', { type: 'submit', class: 'ui-btn ui-btn-primary' }, 'Save')));
     form.addEventListener('submit', (e) => {
       e.preventDefault();
       m.alt = area.value.trim();

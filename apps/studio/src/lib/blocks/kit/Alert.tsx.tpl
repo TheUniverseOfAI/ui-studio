@@ -21,7 +21,7 @@ export function Alert({ tone = 'info', title = 'New billing page', text = 'Invoi
         ) : null}
         {dismissible === 'yes' ? (
           <button type="button" className="ui-icon-btn" aria-label="Dismiss" onClick={() => setOpen(false)}>
-            ×
+            <span className="ui-ico ui-ico-close" aria-hidden="true" />
           </button>
         ) : null}
       </div>

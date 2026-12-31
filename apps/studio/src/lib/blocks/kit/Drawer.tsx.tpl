@@ -43,7 +43,7 @@ export function Drawer({ buttonLabel = 'Filters', title = 'Filters', text = 'Nar
         <div className="ui-dialog-head">
           <h2 id={`${id}-title`}>{title}</h2>
           <button type="button" className="ui-icon-btn" aria-label="Close" onClick={close}>
-            ×
+            <span className="ui-ico ui-ico-close" aria-hidden="true" />
           </button>
         </div>
         {text ? (

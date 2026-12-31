@@ -77,7 +77,7 @@ export function AppShell({ brand = 'Acme', items = 'Dashboard:/, Orders, Custome
       </a>
       <header className="ui-shell-top">
         <button type="button" className="ui-icon-btn ui-shell-menu-btn" aria-expanded={menuOpen} aria-controls={`${id}-nav`} onClick={() => setMenuOpen(!menuOpen)}>
-          <span aria-hidden="true">☰</span>
+          <span className="ui-ico ui-ico-menu" aria-hidden="true" />
           <span className="ui-sr-only">Menu</span>
         </button>
         <a className="ui-shell-brand" href={hrefOf('')}>
@@ -87,7 +87,7 @@ export function AppShell({ brand = 'Acme', items = 'Dashboard:/, Orders, Custome
       </header>
       <nav id={`${id}-nav`} className="ui-shell-side" aria-label="Main">
         <button type="button" className="ui-icon-btn ui-shell-fold" aria-pressed={collapsed} onClick={fold}>
-          <span aria-hidden="true">{collapsed ? '»' : '«'}</span>
+          <span className={`ui-ico ui-ico-${collapsed ? 'chevrons-right' : 'chevrons-left'}`} aria-hidden="true" />
           <span className="ui-sr-only">Collapse menu</span>
         </button>
         <ul>
