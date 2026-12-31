@@ -395,7 +395,7 @@ textarea.ui-input { padding: var(--sp-2) var(--sp-3); min-height: 110px; resize:
 .ui-chart-title { font-weight: 600; }
 .ui-chart-plot { width: 100%; max-width: 624px; }
 .ui-chart-svg { display: block; width: 100%; height: auto; }
-.ui-chart-axis { display: grid; list-style: none; margin: -4% 0 0; font-size: 12px; color: var(--gc-muted); text-align: center; }
+.ui-chart-axis { display: grid; list-style: none; margin: var(--sp-1) 0 0; font-size: 12px; color: var(--gc-muted); text-align: center; }
 .ui-chart-axis li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ui-chart-legend { display: flex; flex-wrap: wrap; gap: var(--sp-3); list-style: none; margin: 0; padding: 0; font-size: var(--text-sm); }
 .ui-chart-key { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: var(--sp-1); }

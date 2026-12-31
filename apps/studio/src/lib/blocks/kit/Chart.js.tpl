@@ -36,7 +36,7 @@ export function Chart({ title = 'Orders this week', kind = 'bar', data = 'Mon:12
   const step = (W - pad * 2) / Math.max(1, points.length);
   const y = (v) => H - pad - (v / max) * (H - pad * 2);
   const summary = points.length ? `${title}: ${points.map((p) => `${p.label} ${fmt(p.value)}`).join(', ')}.` : `${title}: no data.`;
-  const chart = svg('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': summary, class: 'ui-chart-svg' });
+  const chart = svg('svg', { viewBox: `0 0 ${W} ${kind === 'donut' ? H : H - pad + 4}`, role: 'img', 'aria-label': summary, class: 'ui-chart-svg' });
   if (kind === 'donut') {
     let at = 0;
     const r = 70;

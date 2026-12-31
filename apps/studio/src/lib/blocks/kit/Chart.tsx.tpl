@@ -68,7 +68,7 @@ export function Chart({ title = 'Orders this week', kind = 'bar', data = 'Mon:12
         {title}
       </figcaption>
       <div className="ui-chart-plot">
-        <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={summary} className="ui-chart-svg">
+        <svg viewBox={`0 0 ${W} ${kind === 'donut' ? H : H - pad + 4}`} role="img" aria-label={summary} className="ui-chart-svg">
           {kind !== 'donut' ? <line x1={pad} x2={W - pad} y1={H - pad} y2={H - pad} stroke="var(--gc-border-strong)" /> : null}
           {shape}
         </svg>
