@@ -138,7 +138,8 @@ export function Workspace({ project }: { project: Project }) {
     if (page.name !== pageName) setPageName(page.name);
   }, [page.name, pageName]);
   const blocks = page.blocks;
-  const pageHash = hasRouter(project.stack) ? `#${page.name === project.page.name ? '/' : (pageRoute(project, page.name)?.path ?? '/')}` : undefined;
+  const hashOf = (name: string) => (hasRouter(project.stack) ? `#${name === project.page.name ? '/' : (pageRoute(project, name)?.path ?? '/')}` : undefined);
+  const pageHash = hashOf(page.name);
   const flat = useMemo(() => flatBlocks(blocks), [blocks]);
   const place = selected ? findBlock(blocks, selected) : null;
   const selectedBlock = place?.block ?? null;
@@ -189,7 +190,9 @@ export function Workspace({ project }: { project: Project }) {
   const galleryInput = useMemo(() => galleryFiles(project.files, project.stack, project.page), [project.files, project.stack, project.page]);
   const gallery = useBuild(galleryInput, entry, 450, view !== 'canvas');
   const galleryRun = useMemo<RunPayload | null>(() => (gallery.result?.ok ? { id: 100000 + gallery.version, code: gallery.result.code, css: gallery.result.css } : null), [gallery.version]); // eslint-disable-line react-hooks/exhaustive-deps
-  const preview = useMemo(() => ({ run: galleryRun, target, theme: appTheme }), [galleryRun, target, appTheme]);
+  // Each page node in the graph opens the gallery at its own route; the Home route shows the switcher.
+  const pageHashes = useMemo(() => Object.fromEntries(allPages(project).map((pg) => [pg.name, hashOf(pg.name)])), [project.files, project.stack, project.page.name, project.pages]); // eslint-disable-line react-hooks/exhaustive-deps
+  const preview = useMemo(() => ({ run: galleryRun, target, theme: appTheme, pageHash: (n: string) => pageHashes[n] }), [galleryRun, target, appTheme, pageHashes]);
 
   // Selection stays in sync: a block on the Canvas is its component's node in the graph.
   const selectBlock = (id: string | null, fromCanvas = true) => {

@@ -199,9 +199,12 @@
     editing = null;
     markMode();
     window.__usGallery = msg.gallery || null;
-    // The Canvas opens the preview at the page being edited.
-    if (msg.hash != null && window.location.hash !== msg.hash) {
-      try { history.replaceState(null, '', msg.hash); } catch (e) { window.location.hash = msg.hash; }
+    // The Canvas opens the preview at the page being edited. Everything else (block previews,
+    // graph pictures) opens at the home route: the frame's own address ends in the runtime
+    // marker (#react19, #js...), which a hash router would read as an unknown page.
+    var route = msg.hash != null ? msg.hash : /^#\//.test(window.location.hash) ? null : '#/';
+    if (route != null && window.location.hash !== route) {
+      try { history.replaceState(null, '', route); } catch (e) { window.location.hash = route; }
     }
     var started = performance.now();
     execute(msg.code);

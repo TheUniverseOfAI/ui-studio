@@ -23,6 +23,8 @@ export interface PreviewData {
   run: RunPayload | null;
   target: RuntimeTarget;
   theme: 'light' | 'dark';
+  /** Address hash that opens a page, e.g. #/pricing, for projects with a router. */
+  pageHash?: (page: string) => string | undefined;
 }
 
 export type UsNodeData = {
@@ -64,6 +66,7 @@ function UsNodeView({ data, selected }: NodeProps<UsFlowNode>) {
             theme={preview.theme}
             check={false}
             gallery={node.kind === 'page' ? PAGE_PREVIEW : node.component}
+            hash={node.kind === 'page' ? preview.pageHash?.(node.label) : undefined}
             title={`Live preview of ${node.label}`}
           />
           {!preview.run && <span className="gnode-preview-note">Building…</span>}
