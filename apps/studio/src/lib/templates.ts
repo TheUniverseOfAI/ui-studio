@@ -529,7 +529,47 @@ const REPLACED_RULES: [string, string][] = [
     ".ui-faq-item { background: var(--gc-surface); border: 1px solid var(--gc-border); border-radius: var(--r-md); padding: var(--sp-3) var(--sp-4); }\n.ui-faq-item summary { cursor: pointer; font-weight: 600; }\n.ui-faq-item p { margin-top: var(--sp-2); color: var(--gc-muted); font-size: var(--text-sm); }",
     starterCss.slice(starterCss.indexOf('.ui-faq-item {'), starterCss.indexOf('.ui-quote blockquote')).trim(),
   ],
+  // Before icons: stars were drawn as text in the border colour.
+  [
+    '.ui-star { font-size: 28px; line-height: 1; color: var(--gc-border-strong); cursor: pointer; padding: 2px; border-radius: var(--r-sm); }',
+    starterRule('.ui-star'),
+  ],
+  // Before the chart axis moved out of the SVG.
+  ['.ui-chart-svg { width: 100%; height: auto; max-height: 260px; }', starterRule('.ui-chart-svg')],
+  // The first HTML axis pulled the labels up over the drawing.
+  [
+    '.ui-chart-axis { display: grid; list-style: none; margin: -4% 0 0; font-size: 12px; color: var(--gc-muted); text-align: center; }',
+    starterRule('.ui-chart-axis'),
+  ],
 ];
+
+/** The starter's one-line rule for a selector, exactly as written. */
+function starterRule(selector: string): string {
+  const at = starterCss.indexOf(`\n${selector} {`) + 1;
+  return starterCss.slice(at, starterCss.indexOf('\n', at)).trim();
+}
+
+/** Top-level rules of a style sheet, skipping comments and at-rules, keyed by their selector. */
+function topLevelRules(css: string): { selector: string; text: string }[] {
+  const out: { selector: string; text: string }[] = [];
+  const src = css.replace(/\/\*[\s\S]*?\*\//g, (c) => ' '.repeat(c.length));
+  let depth = 0;
+  let start = 0;
+  for (let i = 0; i < src.length; i++) {
+    const ch = src[i];
+    if (ch === '{') depth++;
+    else if (ch === '}') {
+      depth--;
+      if (depth === 0) {
+        const text = css.slice(start, i + 1).trim();
+        const selector = src.slice(start, src.indexOf('{', start)).trim().replace(/\s+/g, ' ');
+        if (selector && !selector.startsWith('@')) out.push({ selector, text });
+        start = i + 1;
+      }
+    } else if (ch === ';' && depth === 0) start = i + 1;
+  }
+  return out;
+}
 
 /**
  * Brings the block styles in src/styles.css up to date. Projects made before a
@@ -550,5 +590,9 @@ export function upgradeBlockCss(files: Files): Files {
     if (!next.includes(mark.slice(0, 20))) next = `${next.trimEnd()}\n\n${part}\n`;
   });
   for (const [before, after] of REPLACED_RULES) if (next.includes(before)) next = next.replace(before, after);
+  // Rules added to a section after a project got it (icons, the chart axis) go at the end.
+  const have = new Set(topLevelRules(next).map((r) => r.selector));
+  const missing = topLevelRules(starterCss.slice(at)).filter((r) => !have.has(r.selector));
+  if (missing.length) next = `${next.trimEnd()}\n\n/* Block styles added in an update */\n${missing.map((r) => r.text).join('\n')}\n`;
   return next === css ? files : { ...files, 'src/styles.css': next };
 }

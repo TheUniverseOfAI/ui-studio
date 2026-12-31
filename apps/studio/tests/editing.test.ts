@@ -178,4 +178,33 @@ describe('block styles in older projects', () => {
     // Up to date already: nothing changes.
     expect(upgradeBlockCss(fresh.files)).toBe(fresh.files);
   });
+
+  it('gives projects made before kit icons the icon styles and the new chart rules', async () => {
+    const { upgradeBlockCss } = await import('../src/lib/templates');
+    const fresh = createProject('Acme', defaultSetup('react', '19'));
+    const css = fresh.files['src/styles.css'];
+    const line = (sel: string) => css.split('\n').find((l) => l.startsWith(`${sel} {`))!;
+    // What a project made before icons held: no icon rules, old star, old chart rules.
+    const beforeIcons = css
+      .split('\n')
+      .filter((l) => !/\.ui-ico\b/.test(l) && !l.startsWith('.ui-chart-plot') && !l.startsWith('.ui-chart-axis'))
+      .join('\n')
+      .replace(line('.ui-star'), '.ui-star { font-size: 28px; line-height: 1; color: var(--gc-border-strong); cursor: pointer; padding: 2px; border-radius: var(--r-sm); }')
+      .replace(line('.ui-chart-svg'), '.ui-chart-svg { width: 100%; height: auto; max-height: 260px; }\n.ui-chart-label { font-size: 12px; fill: var(--gc-muted); }');
+    expect(beforeIcons).not.toContain('.ui-ico-check');
+    const up = upgradeBlockCss({ 'src/styles.css': beforeIcons })['src/styles.css'];
+    for (const sel of ['.ui-ico', '.ui-ico-check', '.ui-ico-chevron-right', '.ui-chart-plot', '.ui-chart-axis', '.ui-chart-axis li', '.ui-star .ui-ico']) {
+      expect(up).toContain(line(sel));
+    }
+    expect(up).toContain(line('.ui-star'));
+    expect(up).toContain(line('.ui-chart-svg'));
+    expect(up).not.toContain('max-height: 260px');
+    expect(up).not.toContain('var(--gc-border-strong); cursor: pointer');
+    // Running it again changes nothing.
+    expect(upgradeBlockCss({ 'src/styles.css': up })['src/styles.css']).toBe(up);
+    // A project from the first HTML axis gets the axis moved clear of the drawing.
+    const firstAxis = css.replace(line('.ui-chart-axis'), line('.ui-chart-axis').replace('margin: var(--sp-1) 0 0', 'margin: -4% 0 0'));
+    expect(firstAxis).toContain('margin: -4% 0 0');
+    expect(upgradeBlockCss({ 'src/styles.css': firstAxis })['src/styles.css']).toBe(css);
+  });
 });
